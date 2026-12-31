@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 - 2026-12-31
 
 ### Changes
 - The mic and speaker use much less CPU. Studio Voice drops from about 11% of a CPU core to under 1%. All audio effects also use about 260 MB less GPU memory.
