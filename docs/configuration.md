@@ -96,8 +96,10 @@ button for it. Your effects keep working on the older files until then.
 
 ## Config file
 
-Some options are only in the config file, for example the webcam format and the color
-range. It is `~/.config/broadcast-linux/config.toml`, or
+Every option is in the window. The rarely needed ones, for example the webcam format and
+the device names, are under **Advanced** on the **Audio** and **Video** pages.
+
+You can also edit the file by hand. It is `~/.config/broadcast-linux/config.toml`, or
 `$XDG_CONFIG_HOME/broadcast-linux/config.toml` when `XDG_CONFIG_HOME` is set. If you
 don't have one yet, change any setting in the window and click **Apply**. The window
 keeps your comments when it edits the file.
