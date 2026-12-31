@@ -1,4 +1,4 @@
-Fonts built into broadcast-linux-gui (from egui's epaint_default_fonts 0.36)
+Fonts built into broadcast-linux-gui (from egui's epaint_default_fonts 0.38)
 
 ================================================================
 Hack-Regular.ttf
@@ -235,7 +235,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ================================================================
-emoji-icon-font.ttf
+emoji-icon-font.ttf and its subset egui-icons.ttf
 ================================================================
 
 MIT License

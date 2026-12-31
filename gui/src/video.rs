@@ -162,7 +162,7 @@ fn rtx_video_effects(app: &mut App, ui: &mut egui::Ui) {
     let (width, height, fps) = (camera.width, camera.height, camera.fps);
     let webcam = app.webcams.iter().find(|w| w.path == camera.input);
     let source = webcam.map(|w| w.upscale_source(camera.input_format, width, height));
-    let native_sizes = webcam.map(|w| w.sizes.clone()).unwrap_or_default();
+    let native_sizes = webcam.map_or_default(|w| w.sizes.clone());
     let upscale_missing = app.missing(Feature::SuperResolution).or_else(|| {
         matches!(source, Some(None)).then(|| {
             format!("Your webcam has no size smaller than {width} × {height} with the same shape.")
@@ -412,7 +412,7 @@ fn preview(app: &mut App, ui: &mut egui::Ui) {
     let mut message = None;
     if let Some(preview) = app.preview.as_mut().filter(|_| on) {
         if let Some(texture) = preview.texture(&ctx) {
-            let size = texture.size_vec2();
+            let size = texture.resolution_vec2();
             let scale = (rect.width() / size.x).min(rect.height() / size.y);
             let fitted = egui::Rect::from_center_size(rect.center(), size * scale);
             egui::Image::new((texture.id(), size))
@@ -464,7 +464,7 @@ fn preview(app: &mut App, ui: &mut egui::Ui) {
             let device = app
                 .saved()
                 .map_or_else(String::new, |c| c.camera.device.clone());
-            app.preview = Some(Preview::start(device, ctx.clone()));
+            app.preview = Some(Preview::start(device, ctx));
         }
         (false, true) => app.preview = None,
         _ => {}
@@ -483,23 +483,26 @@ fn size_menu(app: &mut App, ui: &mut egui::Ui) {
         .webcams
         .iter()
         .find(|w| w.path == camera.input)
-        .map(|w| {
+        .map_or_default(|w| {
             if camera.super_resolution.enabled {
                 w.upscaled_sizes(camera.input_format)
             } else {
                 w.sizes.clone()
             }
-        })
-        .unwrap_or_default();
+        });
     let draft = &mut app.draft.camera;
     ui.add_enabled_ui(draft.enabled, |ui| {
         let label = format!("{} × {} @ {} fps", draft.width, draft.height, draft.fps);
         ui.menu_button(label, |ui| {
             ui.label(RichText::new("Resolution").strong());
             let mut size = (draft.width, draft.height);
-            for (w, h) in sizes {
-                ui.selectable_value(&mut size, (w, h), format!("{w} × {h}"));
-            }
+            egui::ScrollArea::vertical()
+                .max_height(ui.spacing().combo_height)
+                .show(ui, |ui| {
+                    for (w, h) in sizes {
+                        ui.selectable_value(&mut size, (w, h), format!("{w} × {h}"));
+                    }
+                });
             (draft.width, draft.height) = size;
             ui.separator();
             ui.label(RichText::new("Frame rate").strong());
@@ -522,9 +525,10 @@ fn camera_advanced(ui: &mut egui::Ui, draft: &mut CameraConfig, webcam: Option<&
                         ui.label("Webcam format");
                         let current = draft.input_format;
                         let size = (draft.width, draft.height);
+                        let fps = draft.capture_fps();
                         let upscale = draft.super_resolution.enabled;
                         let capture =
-                            move |w: &Webcam, format| capture_format(w, format, size, upscale);
+                            move |w: &Webcam, format| capture_format(w, format, size, fps, upscale);
                         let offered = |format| webcam.is_none_or(|w| capture(w, format).is_some());
                         let label = |format| {
                             if format == InputFormat::Auto || offered(format) {
@@ -617,6 +621,7 @@ fn capture_format(
     webcam: &Webcam,
     format: InputFormat,
     (width, height): (u32, u32),
+    fps: u32,
     upscale: bool,
 ) -> Option<Format> {
     let (width, height) = if upscale {
@@ -624,7 +629,7 @@ fn capture_format(
     } else {
         (width, height)
     };
-    webcam.format_for(format, width, height)
+    webcam.format_for(format, width, height, fps)
 }
 
 pub fn preset_name(preset: LightPreset) -> &'static str {

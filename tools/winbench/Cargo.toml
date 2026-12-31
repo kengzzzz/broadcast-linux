@@ -22,5 +22,4 @@ windows = { version = "0.58.0", features = [
 ] }
 
 [profile.release]
-opt-level = 3
 strip = true

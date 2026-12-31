@@ -34,7 +34,8 @@ of worker time, less half a period ([why](architecture.md#audio)). Other cases:
 | **Total** | **~46** |
 
 1080p30 with video noise removal and Studio Light. `parallel_decode = "on"` cuts decode
-to ~0.7 ms for about 30% more decode CPU. Eye Contact adds ~2.3 ms.
+to ~0.7 ms for about 30% more decode CPU. Eye Contact adds ~2.3 ms. Raw video, which the
+BRIO offers on USB 3, needs no decoding: ~0.1 ms, and 0.4% of a core instead of 10.8%.
 
 ### Camera delay on a slower GPU, ms
 

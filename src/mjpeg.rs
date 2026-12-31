@@ -93,7 +93,7 @@ fn split(frame: &[u8]) -> Option<Split<'_>> {
 }
 
 /// Each band is its own JPEG, so its restart markers are renumbered from 0.
-fn band(split: &Split, chunks: &[&[u8]], width: usize, height: usize, out: &mut Vec<u8>) {
+fn band(split: &Split<'_>, chunks: &[&[u8]], width: usize, height: usize, out: &mut Vec<u8>) {
     out.clear();
     out.extend_from_slice(split.header);
     let side = |v: usize| u16::try_from(v).unwrap_or(u16::MAX).to_be_bytes();
@@ -174,15 +174,10 @@ pub fn decode(
                     // The final interval may be short, so it gets a band of its own.
                     let full_end = last.min(total / interval).max(first);
                     let max_rows = MAX_SIDE / mcu_h;
-                    let mut bands: Vec<(usize, usize)> = (first..full_end)
+                    (first..full_end)
                         .step_by(max_rows)
                         .map(|a| (a, (a + max_rows).min(full_end)))
-                        .collect();
-                    if full_end < last {
-                        bands.push((full_end, last));
-                    }
-                    bands
-                        .into_iter()
+                        .chain((full_end < last).then_some((full_end, last)))
                         .all(|(a, b)| decode_band(split, a, b, geometry, total, planes, worker))
                 })
             })
@@ -193,7 +188,7 @@ pub fn decode(
 }
 
 fn decode_band(
-    split: &Split,
+    split: &Split<'_>,
     first: usize,
     end: usize,
     geometry: Geometry,

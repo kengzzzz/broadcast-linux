@@ -153,11 +153,16 @@ fn keep_comments(table: &mut dyn TableLike, key: &str) {
     else {
         return;
     };
-    let keys: Vec<String> = table.iter().map(|(k, _)| k.to_owned()).collect();
-    let Some(next) = keys.iter().skip_while(|k| *k != key).nth(1) else {
+    let Some(next) = table
+        .iter()
+        .map(|(k, _)| k)
+        .skip_while(|k| *k != key)
+        .nth(1)
+        .map(str::to_owned)
+    else {
         return;
     };
-    if let Some(mut next) = table.key_mut(next) {
+    if let Some(mut next) = table.key_mut(&next) {
         let decor = next.leaf_decor_mut();
         let own = decor
             .prefix()
@@ -173,7 +178,7 @@ fn edit_value(value: &toml::Value) -> Value {
         toml::Value::String(s) => s.as_str().into(),
         toml::Value::Integer(i) => (*i).into(),
         // Every config float is an f32; writing it widened would give 0.699999988079071.
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "the settings are f32")]
         toml::Value::Float(f) => (*f as f32).to_string().parse::<f64>().unwrap_or(*f).into(),
         toml::Value::Boolean(b) => (*b).into(),
         other => other

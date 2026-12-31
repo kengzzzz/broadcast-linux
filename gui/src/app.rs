@@ -13,7 +13,7 @@ use broadcast_linux::nvidia::{Feature, Installation};
 use broadcast_linux::paths::Paths;
 use broadcast_linux::status::{Device, State, Status};
 use broadcast_linux::webcam::{self, Webcam};
-use broadcast_linux::{VERSION, setup, v4l2};
+use broadcast_linux::{VERSION, prefix, setup, v4l2};
 use eframe::egui;
 
 use crate::config_file::{ChangedOnDisk, ConfigFile};
@@ -54,6 +54,7 @@ pub struct Checks {
     pub installed_for: Option<String>,
     /// Why setup must run, if it must.
     pub setup_needed: Option<String>,
+    pub dxvk_outdated: bool,
     pub report: Report,
     /// Effects the installed files can't run, with the reason.
     pub missing: Vec<(Feature, String)>,
@@ -179,7 +180,7 @@ impl App {
             picker: None,
             unapplied: None,
             files: Files::default(),
-            whole_gpu: WholeGpu::start(ctx.clone(), link.clone()),
+            whole_gpu: WholeGpu::start(ctx.clone(), link),
         };
         app.run_checks(ctx);
         app.refresh_devices();
@@ -323,6 +324,7 @@ impl App {
                 gpus: gpus.unwrap_or_default(),
                 installed_for: install.as_ref().and_then(Installation::generation),
                 setup_needed,
+                dxvk_outdated: prefix::outdated(&paths.prefix()),
                 report: doctor::check(&paths),
                 missing,
                 older_build: install.as_ref().and_then(Installation::older_build),
@@ -484,6 +486,12 @@ impl App {
             ctx.request_repaint();
         });
         self.picker = Some(rx);
+    }
+
+    pub fn start_setup(&mut self, ctx: &egui::Context) {
+        self.preview = None;
+        self.message = None;
+        self.setup = Some(SetupTask::start(ctx.clone()));
     }
 
     pub fn restart_service(&mut self, ctx: &egui::Context) {

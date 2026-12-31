@@ -1,78 +1,25 @@
 # Configuration
 
-Open **broadcast-linux** from your app menu, or run `broadcast-linux-gui`, to select
-devices, change effects and preview the camera. Click **Apply** to save changes.
-The window reloads or restarts the running service as needed. If the service is
-stopped, changes are saved for its next start.
-
-## Config file
-
-Settings live in `~/.config/broadcast-linux/config.toml`, or
-`$XDG_CONFIG_HOME/broadcast-linux/config.toml` when `XDG_CONFIG_HOME` is set.
-The settings window preserves comments when editing the file.
-
-[The example config](../packaging/config.toml) lists every option, allowed values
-and defaults. Omitted settings use their defaults: mic noise removal on, speaker
-disabled, camera enabled with effects off.
-
-The tarball installer creates a config if one does not exist. With the AUR package,
-copy the installed example before editing it:
-
-```sh
-config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/broadcast-linux"
-mkdir -p "$config_dir"
-cp -n /usr/share/doc/broadcast-linux/config.toml "$config_dir/config.toml"
-```
-
-## Apply manual edits
-
-Reload the running service after editing the file:
-
-```sh
-systemctl --user reload broadcast-linux
-```
-
-Restart instead when changing these fields:
-
-- `[mic]` or `[speaker]`: `enabled`, `name`
-- `[camera]`: `enabled`, `device`, `width`, `height`
-- `[service]`: `gpu`
-
-```sh
-systemctl --user restart broadcast-linux
-```
-
-Apps that still use the camera at the old size keep it, with a black picture, until they
-close the camera. Then it switches to the new size.
+Open **broadcast-linux** from your app menu to select devices, change effects and
+preview the camera. Click **Apply** to save changes. The window reloads or restarts the
+running service as needed. If the service is stopped, changes are saved for its next start.
 
 ## Microphone
 
 Select your real microphone on the **Audio** page and click **Apply**. To make
-the virtual mic the system default, use **Make it the system default** afterwards.
-
-From the terminal, list your microphones, set `[mic] input` to the real mic's node
-name in the config and reload before changing the default:
-
-```sh
-broadcast-linux devices
-# After setting [mic] input in the config:
-systemctl --user reload broadcast-linux
-wpctl set-default ID    # the ID of broadcast_linux_mic in the list above
-```
+the virtual mic the system default, click **Make it the system default** afterwards.
 
 Use **NVIDIA Broadcast Mic** as the input in your call or recording app. Studio
 Voice takes precedence over noise and room echo removal. Combined noise and echo
 removal uses the higher of their strengths.
 
-Studio Voice can use a mic profile: Bright, Full or Warm. Pick it under **Studio Voice**
-or set `studio_voice = { enabled = true, profile = "warm" }`. Profiles need NVIDIA
-Broadcast 2.3.0 and add about 30 ms of delay.
+Studio Voice can use a mic profile: Bright, Full or Warm. Pick it under **Studio Voice**.
+Profiles need NVIDIA Broadcast 2.3.0 and add about 30 ms of delay.
 
 ## Speaker
 
-Turn on **Virtual speaker** on the **Audio** page and choose your real output. In the
-config, set `[speaker] enabled = true` and `output` to `"default"` or a real sink's
-node name from `broadcast-linux devices`, then restart the service.
+Turn on **Virtual speaker** on the **Audio** page, choose your real output and click
+**Apply**.
 
 Select **NVIDIA Broadcast Speaker** as your call app's output. Processing is mono
 and tuned for speech. Keep music and games on your real output.
@@ -80,8 +27,12 @@ and tuned for speech. Keep music and games on your real output.
 ## Camera
 
 Choose the real webcam on the **Video** page, and the capture size in the menu under
-the preview. Apply changes before turning on the preview. The default input is `/dev/video0`. The virtual
-output is `/dev/video10`, labelled **Broadcast Camera**.
+the preview. Apply changes before turning on the preview. If the virtual camera isn't
+ready, the page shows what is missing and how to fix it. Apps see the virtual camera as
+**Broadcast Camera**.
+
+Apps that use the camera while you change its size keep the old size, with a black
+picture, until they close the camera. Then it switches to the new size.
 
 Use one background effect at a time: replacement image, blur or removal. Removal
 fills the background with black because the virtual camera has no transparency.
@@ -100,8 +51,8 @@ frames in between with AI, so 60 fps at 2× captures 30 fps. The frame rate must
 by the multiplier. Each made frame adds one output frame of delay, about 17 ms at 60 fps.
 It needs an RTX 40 series or newer.
 
-Both run after the other effects. `broadcast-linux doctor` (`rtx video`) says whether
-they can run.
+Both run after the other effects. **System check** on the **Settings** page says under
+`rtx video` whether they can run.
 
 ## GPU load
 
@@ -114,12 +65,11 @@ desktop. Light loads run at a lower clock, so they read higher.
 ## Several GPUs
 
 With more than one NVIDIA GPU, **Settings** has a **Run effects on** list. Automatic
-uses the first supported GPU in `nvidia-smi -L`. In the config, `[service] gpu` takes a
-UUID from that list. All effects run on the chosen GPU.
+uses the first supported GPU. All effects run on the chosen GPU.
 
 Setup installs NVIDIA's files for one GPU generation. After picking a GPU of another
 generation, click **Apply**, then **Download and install**. If the configured GPU is
-missing, the effects use the automatic one and `doctor` warns.
+missing, the effects use the automatic one and **System check** warns.
 
 ## File Processor
 
@@ -127,6 +77,38 @@ The **Files** page runs the effects on video and audio files, like NVIDIA's File
 Processor on Windows. Add files, turn on effects, pick the output folder and click
 **Process**. Its settings aren't saved. Dropping files on the window only works on X11.
 
-It needs `ffmpeg`. [CLI usage](cli.md#process-files) has the command and output formats.
+It needs `ffmpeg`. The live effects keep running but share the GPU, so they may slow
+down meanwhile.
 
-See [CLI usage](cli.md) for camera module setup, service commands and diagnostics.
+- New files go beside the original, or in the output folder, named `NAME-broadcast`.
+  Existing files are never replaced.
+- Video effects make H.264 MP4 with AAC audio (libx264, else NVENC, else OpenH264).
+- Audio effects alone copy the video. MP4 and MOV keep their format, others become MKV.
+- Only the first audio track is kept. Other audio tracks and subtitles are left out.
+- WAV and FLAC stay WAV and FLAC, other audio becomes M4A. Audio comes out at 48 kHz,
+  with more than two channels mixed to stereo.
+
+## Updates
+
+After you update the package, the window shows **Restart the service** while the old
+version is still running. If NVIDIA's files or DXVK have an update, **Settings** shows a
+button for it. Your effects keep working on the older files until then.
+
+## Config file
+
+Every option is in the window. The rarely needed ones, for example the webcam format and
+the device names, are under **Advanced** on the **Audio** and **Video** pages.
+
+You can also edit the file by hand. It is `~/.config/broadcast-linux/config.toml`, or
+`$XDG_CONFIG_HOME/broadcast-linux/config.toml` when `XDG_CONFIG_HOME` is set. If you
+don't have one yet, change any setting in the window and click **Apply**. The window
+keeps your comments when it edits the file.
+
+[The example config](../packaging/config.toml) lists every option, allowed values
+and defaults. Omitted settings use their defaults: mic noise removal on, speaker
+disabled, camera enabled with effects off.
+
+After editing the file, open **Settings** and click **Restart** under **Service**.
+
+NVIDIA's files and the Wine prefix are in `~/.local/share/broadcast-linux/`, or under
+`$XDG_DATA_HOME` when it is set.

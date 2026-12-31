@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs this release for the current user (default PREFIX: ~/.local) and sets up
-# the systemd user unit. Steps that need root are printed, not run.
+# the systemd user unit. Needs no root.
 set -euo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -31,17 +31,7 @@ systemctl --user daemon-reload
 cat <<MSG
 Installed to $prefix (unit: $unit, config: $config).
 
-Open "broadcast-linux" from your app menu (or run broadcast-linux-gui) to download
-NVIDIA's files, start the service and choose effects. In a terminal instead:
-  1. broadcast-linux setup                    # downloads NVIDIA Broadcast for your GPU
-  2. For the virtual camera, as root:
-       install -Dm644 $prefix/share/broadcast-linux/modules-load.conf /etc/modules-load.d/broadcast-linux.conf
-       install -Dm644 $prefix/share/broadcast-linux/modprobe.conf /etc/modprobe.d/broadcast-linux.conf
-       modprobe v4l2loopback
-       usermod -aG video $USER                # then log in again
-  3. systemctl --user enable --now broadcast-linux
-  4. broadcast-linux doctor                   # checks the setup
+Open "broadcast-linux" from your app menu. On its Settings page, click "Download and
+install" to get NVIDIA's files, then "Start" to run the service. For the camera, the
+Video page shows what is missing and how to fix it.
 MSG
-if [[ :$PATH: != *":$prefix/bin:"* ]]; then
-    echo "Note: $prefix/bin is not in your PATH."
-fi

@@ -906,8 +906,7 @@ impl Container {
     fn choose(input: &Path, has_video: bool, video_effects: bool) -> Self {
         let ext = input
             .extension()
-            .map(|e| e.to_string_lossy().to_ascii_lowercase())
-            .unwrap_or_default();
+            .map_or_default(|e| e.to_string_lossy().to_ascii_lowercase());
         match (has_video, video_effects, ext.as_str()) {
             (true, true, _) | (true, false, "mp4" | "m4v") => Self::Mp4,
             (true, false, "mov") => Self::Mov,
@@ -1098,17 +1097,17 @@ impl VideoStream {
             "arib-std-b67",
         ];
         let default = if bt601 { "smpte170m" } else { "bt709" };
-        let known = |tag: &Option<String>, names: &[&'static str]| {
+        let known = |tag: Option<&str>, names: &[&'static str]| {
             names
                 .iter()
                 .copied()
-                .find(|&name| tag.as_deref() == Some(name))
+                .find(|&name| tag == Some(name))
                 .unwrap_or(default)
         };
         [
             default,
-            known(&self.colors.primaries, &PRIMARIES),
-            known(&self.colors.transfer, &TRANSFERS),
+            known(self.colors.primaries.as_deref(), &PRIMARIES),
+            known(self.colors.transfer.as_deref(), &TRANSFERS),
         ]
     }
 }
@@ -1264,7 +1263,11 @@ fn even(n: u64) -> u32 {
 }
 
 /// `x` rounded, with NaN and negatives as 0.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "never negative, and far below the limit"
+)]
 fn whole(x: f64) -> u64 {
     x.max(0.0).round() as u64
 }

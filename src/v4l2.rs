@@ -141,7 +141,10 @@ impl Buffers {
 
     /// # Safety
     /// Nothing else may use buffer `index` while the slice lives.
-    #[allow(clippy::mut_from_ref)]
+    #[allow(
+        clippy::mut_from_ref,
+        reason = "the caller guarantees the only reference"
+    )]
     pub unsafe fn frame(&self, index: usize) -> &mut [u8] {
         // SAFETY: each map is `frame_bytes` long; the caller makes this the only reference.
         unsafe { std::slice::from_raw_parts_mut(self.maps[index].as_ptr(), self.frame_bytes) }
@@ -340,7 +343,7 @@ pub struct InUse {
 }
 
 impl fmt::Display for InUse {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
             "{} is in use at {}x{}",

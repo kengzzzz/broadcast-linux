@@ -22,6 +22,9 @@ pub struct Installer {
 
 pub const BUILD: &str = "2.3.0.71988672";
 
+/// Ends every message about missing files.
+pub const HOW: &str = "click “Download and install” in Settings";
+
 pub const INSTALLERS: &[Installer] = &[
     Installer {
         generation: Generation::Blackwell,
@@ -180,13 +183,11 @@ fn free_space(dir: &Path) -> Result<u64> {
 pub fn files_problem(paths: &Paths, generation: Generation) -> Option<String> {
     let out = paths.nvidia().join(BUILD);
     let Ok(installed) = fs::read_to_string(out.join(".complete")) else {
-        return Some(format!(
-            "NVIDIA Broadcast {BUILD} is not installed; run `broadcast-linux setup`"
-        ));
+        return Some(format!("NVIDIA Broadcast {BUILD} is not installed; {HOW}"));
     };
     if installed.trim() != generation.to_string() {
         return Some(format!(
-            "the installed files are for {}, but this GPU is {generation}; run `broadcast-linux setup`",
+            "the installed files are for {}, but this GPU is {generation}; {HOW}",
             installed.trim()
         ));
     }
@@ -196,14 +197,12 @@ pub fn files_problem(paths: &Paths, generation: Generation) -> Option<String> {
         return Installation::find(paths)
             .and_then(|install| install.verify())
             .err()
-            .map(|e| format!("{e:#}; run `broadcast-linux setup`"));
+            .map(|e| format!("{e:#}; {HOW}"));
     };
     manifest.lines().find_map(|line| {
         let (size, file) = line.split_once('\t')?;
         let intact = fs::metadata(out.join(file)).is_ok_and(|m| size == m.len().to_string());
-        (!intact).then(|| {
-            format!("NVIDIA file {file} is missing or damaged; run `broadcast-linux setup`")
-        })
+        (!intact).then(|| format!("NVIDIA file {file} is missing or damaged; {HOW}"))
     })
 }
 

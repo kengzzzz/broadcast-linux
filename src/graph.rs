@@ -153,7 +153,7 @@ fn query(set_default: Option<(Kind, String)>) -> Result<Graph> {
     let _registry_listener = registry
         .add_listener_local()
         .global({
-            let (registry, graph, bound) = (registry.clone(), graph.clone(), bound.clone());
+            let (registry, graph, bound) = (registry.clone(), Rc::clone(&graph), Rc::clone(&bound));
             move |global| on_global(&registry, &graph, &bound, global)
         })
         .register();
@@ -165,18 +165,17 @@ fn query(set_default: Option<(Kind, String)>) -> Result<Graph> {
     let _core_listener = core
         .add_listener_local()
         .info({
-            let graph = graph.clone();
+            let graph = Rc::clone(&graph);
             move |info| info.version().clone_into(&mut graph.borrow_mut().version)
         })
         .done({
             let (core, mainloop, graph, bound, error) = (
                 core.clone(),
                 mainloop.clone(),
-                graph.clone(),
-                bound.clone(),
-                error.clone(),
+                Rc::clone(&graph),
+                bound,
+                Rc::clone(&error),
             );
-            let pending = pending.clone();
             move |id, seq| {
                 if id != pw::core::PW_ID_CORE || seq != pending.get() {
                     return;
@@ -202,7 +201,7 @@ fn query(set_default: Option<(Kind, String)>) -> Result<Graph> {
             }
         })
         .error({
-            let (mainloop, error) = (mainloop.clone(), error.clone());
+            let (mainloop, error) = (mainloop.clone(), Rc::clone(&error));
             move |id, _, _, message| {
                 if id == pw::core::PW_ID_CORE {
                     *error.borrow_mut() = Some(anyhow!("PipeWire: {message}"));
@@ -214,7 +213,7 @@ fn query(set_default: Option<(Kind, String)>) -> Result<Graph> {
 
     let timed_out = Rc::new(Cell::new(false));
     let timer = mainloop.loop_().add_timer({
-        let (mainloop, timed_out) = (mainloop.clone(), timed_out.clone());
+        let (mainloop, timed_out) = (mainloop.clone(), Rc::clone(&timed_out));
         move |_| {
             timed_out.set(true);
             mainloop.quit();
@@ -265,7 +264,7 @@ fn on_global(
                 return;
             };
             let id = global.id;
-            let graph = graph.clone();
+            let graph = Rc::clone(graph);
             let listener = node
                 .add_listener_local()
                 .param(move |_, _, _, _, pod| {
@@ -283,7 +282,7 @@ fn on_global(
             let Ok(metadata) = registry.bind::<Metadata, _>(global) else {
                 return;
             };
-            let graph = graph.clone();
+            let graph = Rc::clone(graph);
             let listener = metadata
                 .add_listener_local()
                 .property(move |_, key, _, value| {

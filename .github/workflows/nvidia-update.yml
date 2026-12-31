@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq 7zip
       - name: Check NVIDIA Broadcast downloads
         run: ci/nvidia-update.sh "$RUNNER_TEMP/report.md"

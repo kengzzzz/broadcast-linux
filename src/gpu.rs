@@ -52,8 +52,7 @@ pub fn ngx_dir() -> Option<PathBuf> {
     let listed = ["ldconfig", "/sbin/ldconfig", "/usr/sbin/ldconfig"]
         .iter()
         .find_map(|ldconfig| Command::new(ldconfig).arg("-p").output().ok())
-        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
-        .unwrap_or_default();
+        .map_or_default(|output| String::from_utf8_lossy(&output.stdout).into_owned());
     let from_ldconfig = glx_dirs(&listed)
         .into_iter()
         .map(|dir| dir.join("nvidia/wine"));
@@ -389,7 +388,7 @@ mod tests {
         let old = gpu("GPU-old", "6.1", "NVIDIA GeForce GTX 1080");
         let ada = gpu("GPU-ada", "8.9", "NVIDIA GeForce RTX 4090");
         let ampere = gpu("GPU-amp", "8.6", "NVIDIA GeForce RTX 3060");
-        let gpus = [old.clone(), ada.clone(), ampere.clone()];
+        let gpus = [old.clone(), ada, ampere.clone()];
 
         let auto = choose(&gpus, None).unwrap();
         assert_eq!((auto.gpu.uuid.as_str(), auto.fallback), ("GPU-ada", None));

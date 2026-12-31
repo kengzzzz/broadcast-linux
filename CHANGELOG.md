@@ -1,9 +1,26 @@
 # Changelog
 
+## 0.5.1 - 2026-12-31
+
+### Changes
+- The mic and speaker use much less CPU. Studio Voice drops from about 11% of a CPU core to under 1%. All audio effects also use about 260 MB less GPU memory.
+- The camera uses less CPU with webcams that offer raw video at the full frame rate, usually on USB 3. At 1080p30 that saves about 10% of a CPU core. If the colors look wrong, set **Webcam format** to MJPEG under **Advanced** on the Video page.
+- With **System default** picked, the mic and speaker follow the default device when it changes, also during a call.
+- Games that open the mic for only a few milliseconds, many times, no longer load the effects each time.
+- New in Settings: **Update** installs the newer DXVK (about 25 MB). Your effects also work with the one you have.
+- All libraries are updated, along with DXVK 3.2.1, dxvk-nvapi 0.9.3 and a newer nvcuda relay.
+
+### Fixes
+- A mic or speaker that was unplugged works again when it is back. You no longer need to reopen the app that uses it.
+- A webcam that was unplugged for more than 14 seconds works again when it is back.
+- Colors no longer shift slightly when all camera effects are off and the webcam sends BT.709 raw video.
+- Running the setup again no longer changes files that a running effect uses.
+
 ## 0.5.0 - 2026-10-17
 
 NVIDIA Broadcast 2.3.0: mic profiles, RTX Video Super Resolution and Frame Generation, and a File Processor.
 
+### Changes
 - Setup: NVIDIA Broadcast 2.3.0. Run `broadcast-linux setup` after upgrading. It downloads about 2.4 GB, asks for NVIDIA's licence again and removes the 2.2.1 files, which the service uses until then.
 - Camera: our own background blur, since Broadcast 2.3.0 dropped NVIDIA's. It matches NVIDIA's look and also works with the 2.2.1 files.
 - Camera: Eye Contact is about twice as fast (RTX 5080, 1080p).
@@ -15,46 +32,58 @@ NVIDIA Broadcast 2.3.0: mic profiles, RTX Video Super Resolution and Frame Gener
 - File Processor: the effects on video and audio files, on the Files page or with `broadcast-linux process`. Needs ffmpeg, now a suggested package.
 - Settings window: a mic profile picker, and Super Resolution and Frame Generation rows that say why they are unavailable.
 - `doctor`: new `rtx video` and `ffmpeg` items.
-- Camera: a new size no longer stops the camera while an app uses it. The app gets a black picture until it closes the camera, then the new size applies.
 - Settings window: a GPU load bar, like NVIDIA Broadcast's. It shows the effects' time per frame against the time between frames, the camera's frame rate and whole-GPU use.
 - Several GPUs: pick the GPU for the effects in Settings (`[service] gpu`). All effects run on one GPU, also in Automatic, which takes the first supported one. A GTX card listed first no longer stops setup.
 - Mic, speaker and camera: the log names the GPU each worker runs on.
+
+### Fixes
+- Camera: a new size no longer stops the camera while an app uses it. The app gets a black picture until it closes the camera, then the new size applies.
 
 ## 0.4.4 - 2026-10-12
 
 Lower camera delay on slower GPUs, and lower mic and speaker delay with fewer short gaps.
 
+### Changes
 - Camera: less delay when the GPU can't keep up with the webcam. Each frame is decoded just before the GPU is free, instead of waiting in line.
 - Mic and speaker: 2.7 ms less delay with noise or echo removal.
-- Mic and speaker: no short gap when an app reopens them. The model runs on silence until it unloads, so the GPU doesn't idle.
 - Mic and speaker: `unload_after_minutes` defaults to 2, since the GPU stays awake until then. Existing configs keep their value, often the old default of 10.
+- Mic and speaker: new `gpu_keep_awake` setting (Service page). Off saves some GPU power, but an app reopening the mic or speaker may get a short gap.
+
+### Fixes
+- Mic and speaker: no short gap when an app reopens them. The model runs on silence until it unloads, so the GPU doesn't idle.
 - Mic and speaker: no short gap while the GPU is in a slower power state. The delay is 5.3 ms longer for the first 10 s and while the GPU is slow or busy, for example with the camera effects on.
 - Mic: no more short gaps every few minutes with Studio Voice. Its delay is 2.7 ms longer than in 0.4.3.
-- Mic and speaker: new `gpu_keep_awake` setting (Service page). Off saves some GPU power, but an app reopening the mic or speaker may get a short gap.
 
 ## 0.4.3 - 2026-10-10
 
 Lower and steady mic and speaker delay, and correct webcam colors.
 
+### Changes
 - Mic and speaker: about 5 ms less delay with noise or echo removal, and with no effects.
-- Mic and speaker: the delay stays the same for the whole call, also with the camera off. It used to creep up, with short gaps. The GPU now stays at a middle power state while an app has the mic or speaker open, which uses a little more power.
-- Camera: YUYV and NV12 webcams use the colors their driver reports, instead of always BT.601 limited range.
 - Camera: new `input_color` setting (Camera > Advanced) for YUYV and NV12 webcams with wrong colors.
 - Camera: the log warns when the webcam gives a lower frame rate than asked, as many do with YUYV at 1080p.
 - Settings window: Webcam format only lists the formats your webcam offers at the chosen size.
+
+### Fixes
+- Mic and speaker: the delay stays the same for the whole call, also with the camera off. It used to creep up, with short gaps. The GPU now stays at a middle power state while an app has the mic or speaker open, which uses a little more power.
+- Camera: YUYV and NV12 webcams use the colors their driver reports, instead of always BT.601 limited range.
 
 ## 0.4.2 - 2026-10-09
 
 Lower mic and speaker delay.
 
+### Changes
 - Setup: removes the previous NVIDIA Broadcast build's files after installing a newer one.
 - Mic and speaker: a reworked audio pipeline lowers delay.
+
+### Fixes
 - Mic and speaker: a slow model frame now causes a short gap instead of extra delay for the rest of the call.
 
 ## 0.4.1 - 2026-10-08
 
 One install command for every distribution, plus `.deb` and `.rpm` packages.
 
+### Changes
 - Install: one command for every distribution: `curl -fsSL https://github.com/kengzzzz/broadcast-linux/releases/latest/download/install.sh | bash`. It uses the AUR on Arch, the `.deb` or `.rpm` where they fit, and the tarball elsewhere.
 - Install: adds you to the `video` group. On Arch and Debian-based systems, it also installs the camera module and kernel headers when the module is missing.
 - Install: rerunning it upgrades and restarts a running service. It replaces an earlier tarball install and keeps your settings and NVIDIA's files.
@@ -69,36 +98,43 @@ One install command for every distribution, plus `.deb` and `.rpm` packages.
 
 A settings window, plus Eye Contact and Auto Frame for the camera.
 
+### Changes
 - Settings window: open **broadcast-linux** from your app menu, or run `broadcast-linux-gui`. Choose devices and effects, preview the camera, run setup and check the system.
 - Camera: Eye Contact and Auto Frame, off by default. Turn them on in the window, or with `eye_contact` and `auto_frame` in the config.
-- Camera: apps that keep the camera open during a service restart get the effects back.
-- Camera: a new background image always replaces the previous one.
-- Camera: fixing the webcam settings after a failed start works without reopening the app.
-- Camera: changing the resolution while an app uses the camera shows a clear error instead of a garbled picture.
-- Service: a second copy refuses to start instead of creating duplicate devices.
 - Setup: every GPU's installer is checked against a pinned checksum. `--allow-unverified` is no longer needed.
 - Setup: checks free disk space before downloading.
 - Setup: finds missing or damaged NVIDIA files and installs them again.
-- Setup: running it again no longer waits for effects in use to stop.
 - `broadcast-linux doctor` prints fix commands on their own lines, including module setup for tarball installs, and shows paths in your home as `~`.
 - Tarball: `install.sh` also installs the app menu entry, its icon and the module config files.
 - Packages now require `pipewire-pulse`.
 - Docs: configuration, CLI and build guides are in `docs/`.
 
+### Fixes
+- Camera: apps that keep the camera open during a service restart get the effects back.
+- Camera: a new background image always replaces the previous one.
+- Camera: fixing the webcam settings after a failed start works without reopening the app.
+- Camera: changing the resolution while an app uses the camera shows a clear error instead of a garbled picture.
+- Service: a second copy refuses to start instead of creating duplicate devices.
+- Setup: running it again no longer waits for effects in use to stop.
+
 ## 0.3.1 - 2026-10-06
 
 Lighter virtual camera, and ffmpeg is no longer needed.
 
+### Changes
 - Virtual camera: much lower CPU usage and slightly lower latency.
-- Virtual camera: damaged webcam frames are skipped instead of shown.
 - Virtual camera: webcam streams above 1080p30 decode on several CPU cores; `parallel_decode` turns this on or off.
 - ffmpeg is no longer needed.
 - Building from source needs cmake and nasm; CI and release builds updated.
+
+### Fixes
+- Virtual camera: damaged webcam frames are skipped instead of shown.
 
 ## 0.3.0 - 2026-10-05
 
 Virtual speaker, a setup checker, and webcams without MJPEG.
 
+### Changes
 - Virtual speaker (off by default): noise and room echo removal for call audio.
 - `broadcast-linux doctor` checks the setup and prints what to fix.
 - Virtual camera: webcams without MJPEG work; `input_format` defaults to `auto`.
@@ -109,6 +145,7 @@ Virtual speaker, a setup checker, and webcams without MJPEG.
 
 Build fixes; the program is unchanged.
 
+### Changes
 - Rust version pinned for local, CI and release builds.
 - `build.sh` runs from any directory.
 
@@ -116,6 +153,7 @@ Build fixes; the program is unchanged.
 
 Background blur and removal, and an AUR binary package.
 
+### Changes
 - Virtual camera: background blur and background removal (black).
 - Only one background effect at a time; configs with more are rejected.
 - Arch: `broadcast-linux-bin` installs the release tarball. Wine 11+ required.
@@ -125,6 +163,7 @@ Background blur and removal, and an AUR binary package.
 
 First release.
 
+### Changes
 - Virtual mic: noise removal, room echo removal and Studio Voice.
 - Virtual camera: video noise removal, background replacement and Studio Light.
 - `broadcast-linux setup` downloads NVIDIA's runtime and models for your GPU.

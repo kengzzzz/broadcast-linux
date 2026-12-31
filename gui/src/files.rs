@@ -133,7 +133,7 @@ impl Files {
 
     /// Folders add the media files directly in them. Rows are only ever appended, since a
     /// running job refers to them by index.
-    fn add(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
+    fn add(&self, paths: impl IntoIterator<Item = PathBuf>) {
         let paths: Vec<PathBuf> = paths
             .into_iter()
             .flat_map(|path| {
@@ -390,7 +390,7 @@ fn inputs(app: &mut App, ui: &mut egui::Ui) {
     process_bar(app, ui);
 }
 
-fn file_list(files: &mut Files, ui: &mut egui::Ui, running: bool) {
+fn file_list(files: &Files, ui: &mut egui::Ui, running: bool) {
     let mut remove = None;
     let items = files.items.lock().unwrap();
     if items.is_empty() {
@@ -420,7 +420,7 @@ fn file_list(files: &mut Files, ui: &mut egui::Ui, running: bool) {
                 }
                 ItemState::Running { step, done, total } => {
                     ui.label(step);
-                    #[allow(clippy::cast_precision_loss)]
+                    #[allow(clippy::cast_precision_loss, reason = "only for the progress bar")]
                     let fraction = if *total > 0 {
                         *done as f32 / *total as f32
                     } else {

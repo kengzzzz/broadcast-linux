@@ -104,7 +104,7 @@ fn main() -> Result<()> {
 
 fn measure(args: &Args, paths: &Paths, install: &Installation, new: bool) -> Result<Vec<Frame>> {
     let (width, height) = (args.width, args.height);
-    let format = webcam::choose(&args.input, InputFormat::Auto, width, height)?;
+    let format = webcam::choose(&args.input, InputFormat::Auto, width, height, args.fps)?;
     let mut capture = Capture::open(&args.input, format, width, height, args.fps)?;
     let color = Color::resolve(format, InputColor::Auto, capture.reported_color());
     let deadline = Instant::now() + Duration::from_secs(5);

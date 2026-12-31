@@ -354,19 +354,14 @@ fn pipewire(graph: &Result<Graph>) -> Check {
 fn service() -> Check {
     output("systemctl", &["--user", "is-active", "broadcast-linux"])
         .map(|_| "running".into())
-        .map_err(|_| {
-            Problem::warn(
-                "not running",
-                &["systemctl --user enable --now broadcast-linux"],
-            )
-        })
+        .map_err(|_| Problem::warn("not running; click “Start” in Settings", &[]))
 }
 
 fn audio_device(graph: &Graph, kind: Kind, target: &str, running: bool) -> Check {
     let name = graph.resolve(kind, target)?;
     let Some(node) = graph.find(kind, &name) else {
         return Err(Problem::fail(format!(
-            "{name} not found; see `wpctl status`"
+            "{name} not found; pick another device on the Audio page"
         )));
     };
     let ours = graph.find(kind, kind.node_name()).filter(|_| running);
@@ -402,7 +397,13 @@ fn webcam(camera: &CameraConfig) -> Check {
     } else {
         (camera.width, camera.height)
     };
-    let format = webcam::choose(&camera.input, camera.input_format, width, height)?;
+    let format = webcam::choose(
+        &camera.input,
+        camera.input_format,
+        width,
+        height,
+        camera.capture_fps(),
+    )?;
     Ok(format!(
         "{} {} {width}x{height}",
         camera.input,

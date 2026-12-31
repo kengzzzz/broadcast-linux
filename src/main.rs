@@ -46,7 +46,7 @@ enum Commands {
 
 // Options with an optional value take it only after `=`, so they never take a file name.
 #[derive(Args)]
-#[allow(clippy::struct_excessive_bools)]
+#[allow(clippy::struct_excessive_bools, reason = "one switch per effect")]
 struct ProcessArgs {
     /// Video or audio files
     #[arg(required = true, value_name = "FILE")]
