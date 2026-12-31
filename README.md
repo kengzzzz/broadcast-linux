@@ -89,31 +89,25 @@ sudo dnf install ./broadcast-linux-*.x86_64.rpm
 
 **Other distributions:** install the requirements above, download and unpack the
 [release tarball](https://github.com/kengzzzz/broadcast-linux/releases), then run
-`./install.sh` inside it. It installs to `~/.local`. Add `~/.local/bin` to your `PATH`.
-
-For the virtual camera, add yourself to the `video` group, then log out and back in:
-
-```sh
-sudo usermod -aG video "$USER"
-```
+`./install.sh` inside it. It installs to `~/.local`.
 
 ## Get started
 
-1. Open **broadcast-linux** from your app menu, or run `broadcast-linux-gui`.
+1. Open **broadcast-linux** from your app menu.
 2. On **Settings**, click **Download and install** and accept NVIDIA's licence.
-   The download is about 2.2 to 2.4 GB depending on your GPU. Start the service on the same page.
-3. Choose your devices and effects, then **Apply**. For the camera, follow the
-   **Video** page's module and permission steps. Log in again after joining the video group.
-4. In your call or recording app, select **NVIDIA Broadcast Mic** and **Broadcast Camera**.
+   The download is about 2.2 to 2.4 GB depending on your GPU.
+3. On the same page, click **Start** under **Service**.
+4. Choose your devices and effects, then click **Apply**. If the virtual camera isn't
+   ready, the **Video** page shows what is missing and how to fix it.
+5. In your call or recording app, select **NVIDIA Broadcast Mic** and **Broadcast Camera**.
    Enable the speaker if needed and select **NVIDIA Broadcast Speaker** as the app's output.
 
 Mic noise removal is on by default. Speaker processing and camera effects are off.
-The **Settings** page includes diagnostics and service logs.
+The **Settings** page has a system check and the service log.
 
 ## Documentation
 
-- [Configuration](docs/configuration.md): manual settings, device routing and applying changes
-- [CLI usage](docs/cli.md): setup and service management from the terminal
+- [Configuration](docs/configuration.md): devices, effects, files and the config file
 - [Building](docs/building.md): source builds, release tarballs and maintainer steps
 - [Architecture](docs/architecture.md): how the service, Wine workers and pipelines fit together
 - [Benchmark](docs/benchmark.md): delay, CPU and GPU power, compared with NVIDIA Broadcast on Windows

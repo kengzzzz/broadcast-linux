@@ -220,7 +220,7 @@ main() {
     fi
     restart_service
     join_video_group
-    say "Done. Open broadcast-linux from your app menu, or run broadcast-linux-gui."
+    say "Done. Open broadcast-linux from your app menu."
 }
 
 main "$@"

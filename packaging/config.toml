@@ -1,13 +1,13 @@
 # broadcast-linux configuration: ~/.config/broadcast-linux/config.toml
-# Apply: systemctl --user reload broadcast-linux
-# Restart for mic/speaker/camera enabled, mic/speaker name, camera device/width/height.
+# The settings window edits this file. After editing it by hand, click Restart under
+# Service on the Settings page.
 # All enabled fields: true | false. All strength fields: 0.0..1.0.
 # All mic effects off, or all camera effects off with no background: passthrough.
 
 [mic]
 enabled = true
-# "default" | real mic node name (`broadcast-linux devices`).
-# Set a real node name before making Broadcast Mic the default input.
+# "default" | real mic node name. Picking a mic on the Audio page writes it here.
+# Pick a real mic before making Broadcast Mic the default input.
 input = "default"
 # Noise removal; strength 0.0 = no effect, 1.0 = full effect.
 noise_removal = { enabled = true, strength = 1.0 }
@@ -26,7 +26,7 @@ name = "NVIDIA Broadcast Mic"
 [speaker]
 # Mono effects for call audio played to "NVIDIA Broadcast Speaker"; not for music.
 enabled = false
-# "default" | real output node name (`broadcast-linux devices`).
+# "default" | real output node name. Picking an output on the Audio page writes it here.
 output = "default"
 noise_removal = { enabled = true, strength = 1.0 }
 room_echo_removal = { enabled = false, strength = 1.0 }
@@ -40,12 +40,13 @@ enabled = true
 device = "/dev/video10"
 # Real webcam device path.
 input = "/dev/video0"
-# "auto" | "mjpeg" | "yuyv" | "nv12". auto prefers MJPEG, then raw, at the size below.
+# "auto" | "mjpeg" | "yuyv" | "nv12". auto: raw video (YUYV, then NV12) if the webcam offers
+# the size and frame rate below, usually on USB 3, else MJPEG. Raw video uses less CPU.
 input_format = "auto"
 # "auto" | "bt601" | "bt601_full" | "bt709" | "bt709_full": colors of YUYV and NV12 input.
 # auto uses what the driver reports. Try a _full value if dark and bright areas lose
-# detail, or a limited one if black looks gray. MJPEG, which auto input_format usually
-# picks, is always BT.601 full range and ignores this.
+# detail, or a limited one if black looks gray. MJPEG is always BT.601 full range and
+# ignores this.
 input_color = "auto"
 # Positive pixel dimensions (width must be even) and frames per second.
 width = 1920
@@ -84,5 +85,5 @@ idle_timeout_seconds = 5
 # false saves some GPU power.
 gpu_keep_awake = true
 # GPU UUID from `nvidia-smi -L`. Omit for the first supported GPU.
-# A GPU of another generation needs `broadcast-linux setup` again.
+# A GPU of another generation needs "Download and install" on the Settings page again.
 # gpu = "GPU-01234567-89ab-cdef-0123-456789abcdef"
