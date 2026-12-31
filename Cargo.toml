@@ -2,34 +2,66 @@
 members = ["gui"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.5.1"
 edition = "2024"
+
+[workspace.lints.rust]
+future_incompatible = { level = "warn", priority = -1 }
+rust_2018_idioms = { level = "warn", priority = -1 }
+non_ascii_idents = "warn"
+redundant_imports = "warn"
+single_use_lifetimes = "warn"
+trivial_casts = "warn"
+trivial_numeric_casts = "warn"
+unused_lifetimes = "warn"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+allow_attributes_without_reason = "warn"
+branches_sharing_code = "warn"
+clone_on_ref_ptr = "warn"
+dbg_macro = "warn"
+mem_forget = "warn"
+needless_collect = "warn"
+needless_pass_by_ref_mut = "warn"
+redundant_clone = "warn"
+significant_drop_in_scrutinee = "warn"
+str_to_string = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+use_self = "warn"
+
+[workspace.lints.cargo]
+unused_dependencies = "deny"
 
 [package]
 name = "broadcast-linux"
 version.workspace = true
 edition.workspace = true
 
+[lints]
+workspace = true
+
 [dependencies]
-anyhow = "1.0.104"
-clap = { version = "4.6.7", features = ["derive"] }
-flate2 = "1.1.10"
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+flate2 = "1.2.0"
 hex = "0.4.3"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
-libc = "0.2.189"
+libc = "0.2.192"
 pipewire = { version = "0.10.1", features = ["v0_3_49"] }
-ringbuf = "0.5.2"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
-sevenz-rust2 = "0.23.0"
-sha2 = "0.11.0"
-tar = "0.4.46"
-toml = "1.1.6"
-turbojpeg = { version = "1.5.1", default-features = false, features = ["cmake", "require-simd"] }
-ureq = "3.4.2"
+ringbuf = "0.6.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.158"
+sevenz-rust2 = "0.30.0"
+sha2 = "0.11.3"
+tar = "0.4.47"
+toml = "1.2.3"
+turbojpeg = { version = "1.6.0", default-features = false, features = ["cmake", "require-simd"] }
+ureq = "3.6.1"
 
 [profile.release]
-opt-level = 3
 lto = "fat"
 codegen-units = 1
 strip = true

@@ -55,7 +55,8 @@ impl Preview {
     }
 
     pub fn texture(&mut self, ctx: &egui::Context) -> Option<&egui::TextureHandle> {
-        if let Some(frame) = self.shared.lock().unwrap().frame.take() {
+        let frame = self.shared.lock().unwrap().frame.take();
+        if let Some(frame) = frame {
             match &mut self.texture {
                 Some(texture) => texture.set(frame, egui::TextureOptions::LINEAR),
                 None => {
@@ -112,7 +113,11 @@ fn half_size_rgba(yuyv: &[u8], width: usize, height: usize) -> egui::ColorImage 
         for [y0, cb, y1, cr] in line.as_chunks::<4>().0 {
             let luma = 1.164 * (f32::midpoint(f32::from(*y0), f32::from(*y1)) - 16.0);
             let (blue, red) = (f32::from(*cb) - 128.0, f32::from(*cr) - 128.0);
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "clamped to a byte"
+            )]
             let clamp = |x: f32| x.clamp(0.0, 255.0).round() as u8;
             rgba.extend_from_slice(&[
                 clamp(luma + 1.596 * red),
@@ -133,10 +138,10 @@ mod tests {
     fn converts_yuyv() {
         let black = [16u8, 128, 16, 128].repeat(8);
         let image = half_size_rgba(&black, 4, 4);
-        assert_eq!(image.size, [2, 2]);
-        assert!(image.pixels.iter().all(|p| p.r() == 0 && p.a() == 255));
+        assert_eq!(image.resolution(), [2, 2]);
+        assert!(image.pixels().iter().all(|p| p.r() == 0 && p.a() == 255));
         let white = [235u8, 128, 235, 128].repeat(8);
         let image = half_size_rgba(&white, 4, 4);
-        assert!(image.pixels.iter().all(|p| p.r() == 255 && p.g() == 255));
+        assert!(image.pixels().iter().all(|p| p.r() == 255 && p.g() == 255));
     }
 }

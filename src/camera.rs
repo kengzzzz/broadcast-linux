@@ -15,7 +15,7 @@ use image::imageops::FilterType;
 use image::{DynamicImage, ImageDecoder, ImageReader};
 use sha2::{Digest, Sha256};
 
-use crate::config::{CameraConfig, InputColor};
+use crate::config::{CameraConfig, InputColor, InputFormat};
 use crate::frames::{Decoder, SharedFrames};
 use crate::gpu::{self, Lazy};
 use crate::nvidia::{self, Feature, Installation};
@@ -29,6 +29,7 @@ use crate::worker::{self, Launch, Worker};
 const PLACEHOLDER_INTERVAL: Duration = Duration::from_millis(200);
 const SESSION_POLL: Duration = Duration::from_millis(20);
 const LOAD_WINDOW: Duration = Duration::from_secs(1);
+const WEBCAM_POLL: Duration = Duration::from_secs(2);
 
 pub enum Control {
     Reload {
@@ -482,11 +483,12 @@ impl Feed {
                 let mut took = Duration::ZERO;
                 let sent = capture.newest(Duration::from_millis(100), |frame| -> Result<bool> {
                     let start = Instant::now();
-                    // SAFETY: slot k came back as free, so nothing else uses it until
-                    // its number is sent on below.
                     let filled = if to_worker {
+                        // SAFETY: slot k came back as free, so nothing else uses it until
+                        // its number is sent on below.
                         decoder.fill_for_worker(frame, unsafe { frames.input(k) })?
                     } else {
+                        // SAFETY: as above.
                         decoder.fill_for_loopback(frame, unsafe { frames.output(k) })?
                     };
                     took = start.elapsed();
@@ -730,8 +732,10 @@ impl CameraLoop {
         }
         if self.retry_at.is_some_and(|t| Instant::now() >= t) {
             self.retry_at = None;
-            if self.in_use {
+            if self.in_use && Path::new(&self.config.input).exists() {
                 self.start();
+            } else if self.in_use {
+                self.wait_for_webcam();
             }
         }
     }
@@ -797,7 +801,20 @@ impl CameraLoop {
         }
     }
 
+    /// Doesn't count as a failure, so an unplugged webcam works again whenever it returns.
+    fn wait_for_webcam(&mut self) {
+        let error = format!("{} is not connected; waiting for it", self.config.input);
+        if self.error.as_ref() != Some(&error) {
+            self.fail(error);
+        }
+        self.retry_at = Some(Instant::now() + WEBCAM_POLL);
+    }
+
     fn schedule_retry(&mut self) {
+        if !Path::new(&self.config.input).exists() {
+            self.wait_for_webcam();
+            return;
+        }
         self.failures += 1;
         if self.failures > 3 {
             let reason = self.error.take().unwrap_or_default();
@@ -815,39 +832,10 @@ impl CameraLoop {
             (self.width, self.height)
         };
         let fps = self.config.capture_fps();
-        let format = webcam::choose(input, self.config.input_format, width, height)?;
-        let mut capture = Capture::open(input, format, width, height, fps)?;
+        let (capture, decoder) = self.open_webcam(width, height, fps)?;
         let budget = capture
             .interval()
             .unwrap_or(Duration::from_secs(1) / fps.max(1));
-        let color = Color::resolve(format, self.config.input_color, capture.reported_color());
-        eprintln!(
-            "camera: capturing {input} at {width}x{height} {fps} fps as {}, {color}",
-            format.label()
-        );
-        if format == Format::Mjpeg && self.config.input_color != InputColor::Auto {
-            eprintln!("camera: input_color only applies to YUYV and NV12, so MJPEG ignores it");
-        }
-        // MJPEG chroma subsampling is only known from a frame.
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let decoder = loop {
-            if let Some(decoder) = capture.newest(Duration::from_millis(200), |frame| {
-                Decoder::new(
-                    format,
-                    color,
-                    frame,
-                    width,
-                    height,
-                    fps,
-                    self.config.parallel_decode,
-                )
-            })? {
-                break decoder?;
-            }
-            if Instant::now() >= deadline {
-                bail!("{input} sent no frames");
-            }
-        };
         let effects = self.config.has_effects();
         let in_bytes = if effects { decoder.worker_bytes() } else { 0 };
         let multiplier = self.config.frame_multiplier() as usize;
@@ -904,6 +892,69 @@ impl CameraLoop {
             measured: Instant::now(),
             load: None,
         })
+    }
+
+    fn open_webcam(&self, width: u32, height: u32, fps: u32) -> Result<(Capture, Decoder)> {
+        let wanted = self.config.input_format;
+        let format = webcam::choose(&self.config.input, wanted, width, height, fps)?;
+        match self.open_as(format, width, height, fps) {
+            // Raw video needs more USB bandwidth, which other devices may be using.
+            Err(e) if wanted == InputFormat::Auto && format != Format::Mjpeg => {
+                for other in [Format::Mjpeg, Format::Yuyv, Format::Nv12] {
+                    if other != format
+                        && let Ok(opened) = self.open_as(other, width, height, fps)
+                    {
+                        let (used, failed) = (other.label(), format.label());
+                        eprintln!("camera: using {used}, since {failed} failed: {e:#}");
+                        return Ok(opened);
+                    }
+                }
+                Err(e)
+            }
+            opened => opened,
+        }
+    }
+
+    /// Succeeds once the webcam has sent a whole frame.
+    fn open_as(
+        &self,
+        format: Format,
+        width: u32,
+        height: u32,
+        fps: u32,
+    ) -> Result<(Capture, Decoder)> {
+        let input = &self.config.input;
+        let mut capture = Capture::open(input, format, width, height, fps)?;
+        let color = Color::resolve(format, self.config.input_color, capture.reported_color());
+        eprintln!(
+            "camera: capturing {input} at {width}x{height} {fps} fps as {}, {color}",
+            format.label()
+        );
+        if format == Format::Mjpeg && self.config.input_color != InputColor::Auto {
+            eprintln!("camera: input_color only applies to YUYV and NV12, so MJPEG ignores it");
+        }
+        let whole = format.frame_bytes(width, height);
+        // MJPEG chroma subsampling is only known from a frame.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            let decoder = capture.newest(Duration::from_millis(200), |frame| {
+                (frame.len() >= whole).then(|| {
+                    Decoder::new(
+                        format,
+                        color,
+                        frame,
+                        width,
+                        height,
+                        fps,
+                        self.config.parallel_decode,
+                    )
+                })
+            })?;
+            if let Some(decoder) = decoder.flatten() {
+                return Ok((capture, decoder?));
+            }
+        }
+        bail!("{input} sent no whole frames")
     }
 
     fn spawn_worker(
@@ -1254,10 +1305,11 @@ pub fn expand_home(path: &str) -> PathBuf {
 fn set_nonblocking(fd: i32) -> Result<()> {
     // SAFETY: fcntl on a file descriptor owned by the caller.
     let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    // SAFETY: as above.
     if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
         anyhow::bail!(
             "making the worker output non-blocking: {}",
-            std::io::Error::last_os_error()
+            io::Error::last_os_error()
         );
     }
     Ok(())
@@ -1265,7 +1317,7 @@ fn set_nonblocking(fd: i32) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, SystemTime};
+    use std::time::SystemTime;
 
     use super::*;
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Less CPU for the mic, speaker and camera, and unplugged devices work again when they are back.
+
+- Mic and speaker: the worker sleeps while the GPU works instead of keeping a core busy. Studio Voice drops from about 11% of a core to under 1%, and all audio effects use about 260 MB less GPU memory.
+- Mic and speaker: apps that open them for only a few milliseconds, as some games do many times, no longer load the model.
+- Mic and speaker: a device that was unplugged works again when it is back, without reopening the app.
+- Mic and speaker: with `"default"`, the service follows the default device when it changes, also during a call.
+- Camera: `input_format = "auto"` captures raw video when the webcam offers it at the full frame rate, usually on USB 3. That skips the MJPEG decoding, about 10% of a core at 1080p30. Set `"mjpeg"` for the old behaviour, for example if the colors look wrong.
+- Camera: a webcam that was unplugged for more than 14 seconds works again when it is back.
+- Camera: colors no longer shift slightly when all effects are off and the webcam sends BT.709 YUYV or NV12.
+- All libraries and Rust are updated, among them egui 0.38 for the settings window.
+- DXVK 3.2.1, dxvk-nvapi 0.9.3 and a newer nvcuda relay. The relay comes with the package. An existing install keeps its older DXVK, which still works. Click **Update** in Settings to get the new one (about 25 MB).
+- Setup: running it again no longer writes into DLLs that a running effect uses.
+
 ## 0.5.0 - 2026-10-17
 
 NVIDIA Broadcast 2.3.0: mic profiles, RTX Video Super Resolution and Frame Generation, and a File Processor.

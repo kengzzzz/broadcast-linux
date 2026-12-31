@@ -11,7 +11,7 @@ use turbojpeg::{Decompressor, Subsamp, YuvImage};
 use crate::config::ParallelDecode;
 use crate::mjpeg;
 use crate::v4l2::Buffers;
-use crate::webcam::{Color, Format};
+use crate::webcam::{Color, Format, Matrix};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
@@ -109,7 +109,10 @@ impl SharedFrames {
 
     /// # Safety
     /// The caller must hold the token of the slot that owns this range.
-    #[allow(clippy::mut_from_ref)]
+    #[allow(
+        clippy::mut_from_ref,
+        reason = "the caller guarantees the only reference"
+    )]
     unsafe fn memfd_slice(&self, offset: usize, len: usize) -> &mut [u8] {
         let Some((_, ptr)) = &self.memfd else {
             return &mut [];
@@ -121,7 +124,10 @@ impl SharedFrames {
 
     /// # Safety
     /// The caller must hold slot `slot`'s token.
-    #[allow(clippy::mut_from_ref)]
+    #[allow(
+        clippy::mut_from_ref,
+        reason = "the caller guarantees the only reference"
+    )]
     pub unsafe fn input(&self, slot: usize) -> &mut [u8] {
         assert!(slot < self.slots);
         // SAFETY: the caller holds the slot's token.
@@ -130,7 +136,10 @@ impl SharedFrames {
 
     /// # Safety
     /// The caller must hold slot `slot`'s token.
-    #[allow(clippy::mut_from_ref)]
+    #[allow(
+        clippy::mut_from_ref,
+        reason = "the caller guarantees the only reference"
+    )]
     pub unsafe fn output(&self, slot: usize) -> &mut [u8] {
         assert!(slot < self.slots);
         if let Some(buffers) = &self.loopback {
@@ -290,8 +299,8 @@ impl Decoder {
     /// Writes the frame as limited-range YUYV to `out`; false for a frame to skip.
     pub fn fill_for_loopback(&mut self, frame: &[u8], out: &mut [u8]) -> Result<bool> {
         let (width, height) = (self.width, self.height);
-        // Range only: BT.709 input keeps a slight hue shift here.
         let full = self.color.full_range;
+        let bt709 = self.color.matrix == Matrix::Bt709;
         let (ly, lc) = (&self.luma, &self.chroma);
         let limit = |px: [u8; 4]| {
             [
@@ -301,19 +310,23 @@ impl Decoder {
                 lc[usize::from(px[3])],
             ]
         };
+        let convert = |px: [u8; 4]| {
+            let px = if full { limit(px) } else { px };
+            if bt709 { bt709_to_bt601(px) } else { px }
+        };
         match self.layout {
             Layout::Yuyv => {
                 let Some(frame) = frame.get(..out.len()) else {
                     return Ok(false);
                 };
-                if full {
+                if full || bt709 {
                     for (out, px) in out
                         .as_chunks_mut::<4>()
                         .0
                         .iter_mut()
                         .zip(frame.as_chunks::<4>().0)
                     {
-                        *out = limit(*px);
+                        *out = convert(*px);
                     }
                 } else {
                     out.copy_from_slice(frame);
@@ -335,7 +348,7 @@ impl Decoder {
                         .zip(uv.as_chunks::<2>().0)
                     {
                         let px = [y[0], uv[0], y[1], uv[1]];
-                        *out = if full { limit(px) } else { px };
+                        *out = convert(px);
                     }
                 }
             }
@@ -485,6 +498,21 @@ fn jpeg_layout(
     })
 }
 
+/// Apps read the loopback as BT.601. Limited range in and out, in 1/65536 steps.
+fn bt709_to_bt601([y0, u, y1, v]: [u8; 4]) -> [u8; 4] {
+    let (cb, cr) = (i32::from(u) - 128, i32::from(v) - 128);
+    let round = |x: i32| u8::try_from(((x + (1 << 15)) >> 16).clamp(0, 255)).unwrap_or(0);
+    let luma = 6508 * cb + 12563 * cr;
+    let y = |y: u8| round((i32::from(y) << 16) + luma);
+    let chroma = |x: i32| round((128 << 16) + x);
+    [
+        y(y0),
+        chroma(64871 * cb - 7252 * cr),
+        y(y1),
+        chroma(64448 * cr - 4748 * cb),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -540,6 +568,25 @@ mod tests {
         assert!(d.fill_for_loopback(&frame, &mut out).unwrap());
         assert_eq!(out, [1, 50, 2, 60, 3, 50, 4, 60]);
         assert!(!d.fill_for_loopback(&frame[..5], &mut out).unwrap());
+    }
+
+    #[test]
+    fn converts_bt709_raw_frames() {
+        let mut d = decoder(Layout::Yuyv, 2, 1);
+        d.color.matrix = Matrix::Bt709;
+        // Pure red, green and blue in both matrices, and gray.
+        for (bt709, bt601) in [
+            ([63, 102, 63, 240], [81, 90, 81, 240]),
+            ([173, 42, 173, 26], [145, 54, 145, 34]),
+            ([32, 240, 32, 118], [41, 240, 41, 110]),
+            ([126, 128, 40, 128], [126, 128, 40, 128]),
+        ] {
+            let mut out = [0; 4];
+            assert!(d.fill_for_loopback(&bt709, &mut out).unwrap());
+            for (got, want) in out.iter().zip(bt601) {
+                assert!(got.abs_diff(want) <= 1, "{bt709:?} gave {out:?}");
+            }
+        }
     }
 
     #[test]

@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail};
 use pipewire as pw;
 use pw::properties::properties;
 use pw::spa;
+use pw::stream::StreamState;
 use ringbuf::HeapRb;
 use ringbuf::traits::{Consumer, Producer, Split};
 
@@ -663,6 +664,9 @@ pub struct AudioDevice {
     failures: u32,
     /// Bumped whenever a pending idle timeout should be ignored.
     idle_token: u64,
+    uses: u64,
+    /// A start failed because there is no usable default device; `reconnect` tries again.
+    waiting: bool,
     last_error: Option<String>,
 }
 
@@ -674,6 +678,8 @@ struct Session {
     worker: Option<Worker>,
     shared: Arc<Shared>,
     ready: bool,
+    /// The real device went away.
+    lost: bool,
 }
 
 #[derive(Default)]
@@ -724,8 +730,8 @@ impl AudioDevice {
         let name = format!("broadcast-linux-{}", kind.label());
         let flags = pw::stream::StreamFlags::MAP_BUFFERS | pw::stream::StreamFlags::RT_PROCESS;
         let node = match kind {
-            Kind::Mic => play_stream(core, &name, props, flags, rt.clone())?,
-            Kind::Speaker => record_stream(core, &name, props, flags, rt.clone())?,
+            Kind::Mic => play_stream(core, &name, props, flags, Arc::clone(&rt))?,
+            Kind::Speaker => record_stream(core, &name, props, flags, Arc::clone(&rt))?,
         };
         Ok(Self {
             kind,
@@ -740,6 +746,8 @@ impl AudioDevice {
             next_session: 0,
             failures: 0,
             idle_token: 0,
+            uses: 0,
+            waiting: false,
             last_error: None,
         })
     }
@@ -761,8 +769,17 @@ impl AudioDevice {
         self.idle_token
     }
 
+    /// Changes when the last app closes the device, so a delayed start can tell it is stale.
+    pub fn uses(&self) -> u64 {
+        self.uses
+    }
+
     pub fn has_session(&self) -> bool {
         self.session.is_some()
+    }
+
+    pub fn needs_load(&self) -> bool {
+        self.session.is_none() && !self.settings.stages.is_empty()
     }
 
     pub fn readers(&self) -> usize {
@@ -823,6 +840,10 @@ impl AudioDevice {
 
     pub fn link_removed(&mut self, link: u32) -> bool {
         let removed = self.readers.remove(&link).is_some();
+        if removed && self.readers.is_empty() {
+            self.uses += 1;
+            self.waiting = false;
+        }
         self.rt
             .linked
             .store(!self.readers.is_empty(), Ordering::Relaxed);
@@ -850,10 +871,25 @@ impl AudioDevice {
             self.resume();
             return;
         }
+        let target = graph::resolve(self.kind, &self.settings.target);
+        self.waiting = target.is_err();
+        let target = match target {
+            Ok(target) => target,
+            Err(e) => {
+                let message = format!("could not start: {e:#}");
+                if self.last_error.as_ref() != Some(&message) {
+                    self.fail(message);
+                }
+                return;
+            }
+        };
         self.next_session += 1;
         let id = self.next_session;
-        match self.start_session(id, paths) {
+        match self.start_session(id, target, paths) {
             Ok(session) => {
+                if session.ready {
+                    self.last_error = None;
+                }
                 eprintln!(
                     "{}: started {} on {} (session {id})",
                     self.kind.label(),
@@ -911,6 +947,10 @@ impl AudioDevice {
             return;
         };
         if session.stream.is_none() {
+            // The default device may have changed since.
+            if let Ok(target) = graph::resolve(self.kind, &self.settings.target) {
+                session.target = target;
+            }
             self.rt.set_active(true);
             match self.session_stream(&session.target) {
                 Ok(stream) => {
@@ -929,11 +969,63 @@ impl AudioDevice {
         self.session = Some(session);
     }
 
+    /// WirePlumber destroys the session's stream when the real device goes away, because of
+    /// `node.dont-reconnect`. Tries a new stream on every call until the device is back. With
+    /// "default", also switches when the default device changes.
+    pub fn reconnect(&mut self, paths: &Paths) {
+        if self.readers.is_empty() {
+            return;
+        }
+        let Some(session) = self.session.as_mut() else {
+            if self.waiting {
+                self.start(paths);
+            }
+            return;
+        };
+        let Some(stream) = &session.stream else {
+            return;
+        };
+        let connected = match stream.stream.state() {
+            StreamState::Connecting => return,
+            StreamState::Paused | StreamState::Streaming => true,
+            StreamState::Error(_) | StreamState::Unconnected => false,
+        };
+        if connected {
+            if std::mem::take(&mut session.lost) {
+                self.last_error = None;
+                eprintln!("{}: connected to {}", self.kind.label(), session.target);
+            }
+            if self.settings.target != "default" {
+                return;
+            }
+        } else if !std::mem::replace(&mut session.lost, true) {
+            let message = format!("{} is not connected; waiting for it", session.target);
+            self.fail(message);
+        }
+        let Ok(target) = graph::resolve(self.kind, &self.settings.target) else {
+            return;
+        };
+        if connected {
+            if self.session.as_ref().is_some_and(|s| s.target == target) {
+                return;
+            }
+            eprintln!("{}: switching to {target}", self.kind.label());
+        }
+        self.rt.set_active(true);
+        let stream = self.session_stream(&target);
+        if let (Ok(stream), Some(session)) = (stream, self.session.as_mut()) {
+            session.stream = Some(stream);
+            session.target = target;
+        }
+    }
+
     pub fn worker_ready(&mut self, session: u64) {
         if let Some(s) = self.session.as_mut().filter(|s| s.id == session) {
             s.ready = true;
             self.failures = 0;
-            self.last_error = None;
+            if !s.lost {
+                self.last_error = None;
+            }
             eprintln!("{}: effect running", self.kind.label());
         }
     }
@@ -964,8 +1056,7 @@ impl AudioDevice {
         Some(delay)
     }
 
-    fn start_session(&mut self, id: u64, paths: &Paths) -> Result<Session> {
-        let target = graph::resolve(self.kind, &self.settings.target)?;
+    fn start_session(&self, id: u64, target: String, paths: &Paths) -> Result<Session> {
         let shared = Arc::new(Shared::default());
         shared.active.store(true, Ordering::Relaxed);
 
@@ -980,6 +1071,7 @@ impl AudioDevice {
                 worker: None,
                 shared,
                 ready: true,
+                lost: false,
             });
         }
 
@@ -994,7 +1086,7 @@ impl AudioDevice {
         let (worker, pipes) = Worker::spawn(Launch {
             program: "afx_stream",
             prefix: paths.prefix(),
-            cwd: install.runtime.clone(),
+            cwd: install.runtime,
             args,
             stdin: None,
             gpu: self.settings.gpu.get(),
@@ -1006,13 +1098,13 @@ impl AudioDevice {
         let kind = self.kind;
         let events = self.events.clone();
         {
-            let shared = shared.clone();
+            let shared = Arc::clone(&shared);
             thread::spawn(move || {
                 watch_stderr(pipes.stderr, &frame_tx, &events, &shared, kind, id);
             });
         }
         {
-            let (shared, rt) = (shared.clone(), self.rt.clone());
+            let (shared, rt) = (Arc::clone(&shared), Arc::clone(&self.rt));
             let feeder = thread::spawn(move || {
                 feed_worker(stdin, in_cons, &frame_rx, &order_tx, &shared, &rt.stats);
             });
@@ -1020,7 +1112,7 @@ impl AudioDevice {
         }
         let events = self.events.clone();
         {
-            let (shared, rt) = (shared.clone(), self.rt.clone());
+            let (shared, rt) = (Arc::clone(&shared), Arc::clone(&self.rt));
             thread::spawn(move || {
                 drain_worker(
                     pipes.stdout,
@@ -1042,6 +1134,7 @@ impl AudioDevice {
             worker: Some(worker),
             shared,
             ready: false,
+            lost: false,
         })
     }
 
@@ -1090,7 +1183,7 @@ impl AudioDevice {
                     "node.dont-fallback" => "true",
                 },
                 flags,
-                self.rt.clone(),
+                Arc::clone(&self.rt),
             ),
             Kind::Speaker => play_stream(
                 &self.core,
@@ -1109,7 +1202,7 @@ impl AudioDevice {
                     "node.dont-fallback" => "true",
                 },
                 flags,
-                self.rt.clone(),
+                Arc::clone(&self.rt),
             ),
         }
     }
@@ -1181,7 +1274,7 @@ fn play_stream(
 fn cycle_time(stream: &pw::stream::Stream) -> i64 {
     // SAFETY: an all-zero pw_time is valid, and PipeWire writes at most `size` bytes.
     let mut time: pw::sys::pw_time = unsafe { std::mem::zeroed() };
-    let size = std::mem::size_of::<pw::sys::pw_time>();
+    let size = size_of::<pw::sys::pw_time>();
     // SAFETY: the stream pointer is live for the duration of the callback.
     let res = unsafe { pw::sys::pw_stream_get_time_n(stream.as_raw_ptr(), &raw mut time, size) };
     if res < 0 { 0 } else { time.now }

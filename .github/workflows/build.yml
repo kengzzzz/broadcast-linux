@@ -21,13 +21,13 @@ jobs:
     container: archlinux:base-devel
     steps:
       - run: pacman -Syu --noconfirm --needed git rustup clang cmake nasm libpipewire
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Lint and test
         run: |
           git config --global --add safe.directory '*'
           rustc --version
           cargo fmt --all --check
-          cargo clippy --locked --workspace --all-targets -- -D warnings -W clippy::pedantic
+          cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo test --locked --workspace
 
   tarball:
@@ -35,7 +35,7 @@ jobs:
     needs: checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Check release version
@@ -47,7 +47,7 @@ jobs:
           fi
           ci/release-notes.sh "$version" > /dev/null
       - run: docker build --output type=local,dest=dist .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tarball
           path: dist/*.tar.gz
@@ -57,13 +57,13 @@ jobs:
     needs: tarball
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: tarball
           path: dist
       - run: ci/release-packages.sh dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: packages
           path: |
@@ -80,8 +80,8 @@ jobs:
         image: ["debian:13", "ubuntu:26.04", "fedora:44"]
     container: ${{ matrix.image }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: packages
           path: dist
@@ -94,8 +94,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

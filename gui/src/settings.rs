@@ -5,7 +5,6 @@ use eframe::egui::{self, RichText};
 
 use crate::app::{App, release};
 use crate::pages::{commands_list, fixed_id, whole_number};
-use crate::setup_task::SetupTask;
 use crate::widgets::{self, card, section_title};
 use crate::{service, theme};
 
@@ -82,7 +81,7 @@ fn nvidia_files(app: &mut App, ui: &mut egui::Ui) {
             ui.label(task.step());
             match task.progress() {
                 Some((done, total)) => {
-                    #[allow(clippy::cast_precision_loss)]
+                    #[allow(clippy::cast_precision_loss, reason = "only for the progress bar")]
                     let fraction = done as f32 / total.max(1) as f32;
                     ui.add(
                         egui::ProgressBar::new(fraction)
@@ -115,36 +114,40 @@ fn nvidia_files(app: &mut App, ui: &mut egui::Ui) {
                 let Some(checks) = &app.checks else {
                     return;
                 };
-                match &checks.setup_needed {
-                    Some(reason) => {
-                        match app.update_from() {
-                            Some(old) => ui.colored_label(
-                                theme::WARN,
-                                format!(
-                                    "NVIDIA Broadcast {} is available. Your effects run on {old} \
-                                     until you install it.",
-                                    release(setup::BUILD)
-                                ),
+                if let Some(reason) = &checks.setup_needed {
+                    match app.update_from() {
+                        Some(old) => ui.colored_label(
+                            theme::WARN,
+                            format!(
+                                "NVIDIA Broadcast {} is available. Your effects run on {old} \
+                                 until you install it.",
+                                release(setup::BUILD)
                             ),
-                            None => ui.colored_label(theme::WARN, reason),
-                        };
-                        ui.label(
-                            "Downloads NVIDIA Broadcast for your GPU (about 2.2 to 2.4 GB) from NVIDIA, \
-                             asks you to accept NVIDIA's licence, and extracts the effects \
-                             (about 8 GB of free space needed).",
-                        );
-                        let gpu_ok = checks.gpu.is_ok();
-                        if ui
-                            .add_enabled(gpu_ok, egui::Button::new("Download and install"))
-                            .clicked()
-                        {
-                            app.preview = None;
-                            app.message = None;
-                            app.setup = Some(SetupTask::start(ctx.clone()));
-                        }
+                        ),
+                        None => ui.colored_label(theme::WARN, reason),
+                    };
+                    ui.label(
+                        "Downloads NVIDIA Broadcast for your GPU (about 2.2 to 2.4 GB) from NVIDIA, \
+                         asks you to accept NVIDIA's licence, and extracts the effects \
+                         (about 8 GB of free space needed).",
+                    );
+                    let gpu_ok = checks.gpu.is_ok();
+                    if ui
+                        .add_enabled(gpu_ok, egui::Button::new("Download and install"))
+                        .clicked()
+                    {
+                        app.start_setup(&ctx);
                     }
-                    None => {
-                        ui.colored_label(theme::GOOD, "Installed and ready.");
+                } else {
+                    ui.colored_label(theme::GOOD, "Installed and ready.");
+                    if checks.dxvk_outdated {
+                        ui.label(
+                            "A newer DXVK is available (about 25 MB). Your effects also work \
+                             with the one you have.",
+                        );
+                        if ui.button("Update").clicked() {
+                            app.start_setup(&ctx);
+                        }
                     }
                 }
             }

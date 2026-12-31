@@ -173,7 +173,7 @@ fn edit_value(value: &toml::Value) -> Value {
         toml::Value::String(s) => s.as_str().into(),
         toml::Value::Integer(i) => (*i).into(),
         // Every config float is an f32; writing it widened would give 0.699999988079071.
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "the settings are f32")]
         toml::Value::Float(f) => (*f as f32).to_string().parse::<f64>().unwrap_or(*f).into(),
         toml::Value::Boolean(b) => (*b).into(),
         other => other

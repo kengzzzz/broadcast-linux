@@ -1,8 +1,8 @@
-// Shared by the service and GUI binaries; not a published API.
 #![allow(
     clippy::must_use_candidate,
     clippy::missing_errors_doc,
-    clippy::missing_panics_doc
+    clippy::missing_panics_doc,
+    reason = "shared by the service and GUI binaries, not a published API"
 )]
 
 pub mod audio;

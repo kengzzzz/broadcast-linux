@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 use crate::config::{AudioEffect, LightPreset};
 use crate::gpu::{Chosen, Generation};
 use crate::paths::Paths;
+use crate::setup::HOW;
 
 pub const BACKGROUND_MODELS: &str = "nvbcast_vfx_gs_v0_9";
 pub const VIDEO_DENOISE_MODELS: &str = "nvbcast_vfx_lld_v0_9";
@@ -68,7 +69,7 @@ pub struct Installation {
 impl Installation {
     pub fn find(paths: &Paths) -> Result<Self> {
         let build = installed_build(&paths.nvidia())
-            .context("NVIDIA Broadcast is not installed; run `broadcast-linux setup` first")?;
+            .with_context(|| format!("NVIDIA Broadcast is not installed; {HOW}"))?;
         let models = build.join("models");
         let runtime = newest_files_dir(&models.join("nvbcast"))?;
         if !runtime.join("NVAudioEffects.dll").exists() {
@@ -96,7 +97,7 @@ impl Installation {
             )
         } else {
             format!(
-                "{} needs NVIDIA Broadcast {}; run `broadcast-linux setup` to install it",
+                "{} needs NVIDIA Broadcast {}; {HOW}",
                 feature.label(),
                 crate::setup::BUILD
             )
@@ -112,7 +113,7 @@ impl Installation {
             .find(|generation| generation.to_string() == installed)?;
         (known != gpu.generation).then(|| {
             format!(
-                "NVIDIA's files are for {installed}, but the effects run on {} ({}); run `broadcast-linux setup`",
+                "NVIDIA's files are for {installed}, but the effects run on {} ({}); {HOW}",
                 gpu.gpu.name, gpu.generation
             )
         })
@@ -190,10 +191,7 @@ impl Installation {
     pub fn studio_light(&self, file: &str) -> Result<PathBuf> {
         let path = self.studio_light.join(file);
         if !path.exists() {
-            anyhow::bail!(
-                "Studio Light preset {} is missing; run `broadcast-linux setup` again",
-                path.display()
-            );
+            anyhow::bail!("Studio Light preset {} is missing; {HOW}", path.display());
         }
         Ok(path)
     }
@@ -317,7 +315,7 @@ mod tests {
             studio_light: dir.join("light"),
             build: dir.clone(),
         };
-        let chosen = crate::gpu::Chosen {
+        let chosen = Chosen {
             gpu: crate::gpu::Gpu {
                 uuid: "GPU-1".into(),
                 name: "NVIDIA GeForce RTX 5080".into(),

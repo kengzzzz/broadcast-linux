@@ -19,7 +19,7 @@ pub fn switch(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
         response.mark_changed();
     }
     response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *on, label)
+        egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, label)
     });
     if ui.is_rect_visible(rect) {
         let how_on = ui.ctx().animate_bool_responsive(response.id, *on);
@@ -53,8 +53,8 @@ pub fn effect_row(
     options: Option<&mut dyn FnMut(&mut Ui)>,
 ) {
     // An explicit id keeps sliders inside working while banners or the action bar come and go.
-    ui.scope_builder(UiBuilder::new().id(Id::new(("row", id))), |ui| {
-        let open_id = ui.id().with("open");
+    ui.scope_builder(UiBuilder::new().scope_id(Id::unique(("row", id))), |ui| {
+        let open_id = ui.scope_id().with("open");
         let mut open = ui.data(|d| d.get_temp(open_id)).unwrap_or(false);
         let chevron = 22.0;
         let switch_width = ui.spacing().interact_size.y * 1.9;
@@ -65,7 +65,7 @@ pub fn effect_row(
                     ui.allocate_exact_size(vec2(chevron - 6.0, 22.0), Sense::click());
                 response.widget_info(|| {
                     egui::WidgetInfo::selected(
-                        egui::WidgetType::CollapsingHeader,
+                        egui::Role::DisclosureTriangle,
                         ui.is_enabled(),
                         open,
                         title,
@@ -202,7 +202,7 @@ pub fn paint_icon(ui: &Ui, icon: Icon, center: Pos2, size: f32, color: Color32) 
         Icon::Audio => {
             let points = (0..=24)
                 .map(|i| {
-                    #[allow(clippy::cast_precision_loss)]
+                    #[allow(clippy::cast_precision_loss, reason = "a small loop index")]
                     let angle = PI + PI * i as f32 / 24.0;
                     center + Vec2::angled(angle) * r * 0.8 + vec2(0.0, r * 0.15)
                 })
@@ -241,7 +241,7 @@ pub fn paint_icon(ui: &Ui, icon: Icon, center: Pos2, size: f32, color: Color32) 
             painter.add(egui::Shape::convex_polygon(outline, color, Stroke::NONE));
             let lines = Stroke::new(size * 0.06, theme::surface(ui).rail);
             for i in 1..=3 {
-                #[allow(clippy::cast_precision_loss)]
+                #[allow(clippy::cast_precision_loss, reason = "a small loop index")]
                 let y = page.top() + fold + r * 0.28 * i as f32;
                 painter.line_segment(
                     [
@@ -254,7 +254,7 @@ pub fn paint_icon(ui: &Ui, icon: Icon, center: Pos2, size: f32, color: Color32) 
         }
         Icon::Settings => {
             for i in 0..8 {
-                #[allow(clippy::cast_precision_loss)]
+                #[allow(clippy::cast_precision_loss, reason = "a small loop index")]
                 let dir = Vec2::angled(PI / 4.0 * i as f32);
                 painter.line_segment(
                     [center + dir * r * 0.55, center + dir * r * 0.92],

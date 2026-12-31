@@ -131,8 +131,7 @@ pub fn journal(lines: usize) -> String {
         .args(["--user", "-u", UNIT, "-b", "-o", "cat", "--no-pager", "-n"])
         .arg(lines.to_string())
         .output()
-        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
-        .unwrap_or_default()
+        .map_or_default(|out| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 fn with_journal(e: anyhow::Error) -> anyhow::Error {

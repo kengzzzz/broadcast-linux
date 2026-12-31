@@ -75,7 +75,7 @@ pub fn install(ctx: &egui::Context) {
 }
 
 pub fn dot(ui: &mut egui::Ui, color: Color32) {
-    let size = ui.text_style_height(&egui::TextStyle::Body);
+    let size = ui.text_style_height(&TextStyle::Body);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(size * 0.6, size), egui::Sense::hover());
     ui.painter()
         .circle_filled(rect.center(), size * 0.25, color);

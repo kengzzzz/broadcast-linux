@@ -14,7 +14,7 @@ git submodule update --init
 ./build.sh
 ```
 
-The output is `build/stage` (or `build.sh`'s first argument): the CLI, settings window,
+The output is `build/stage` (or `build.sh`'s first argument): the service, settings window,
 patched nvcuda relay and Wine workers. For the desktop entry, config and systemd unit,
 use a package or the release tarball.
 
@@ -38,7 +38,7 @@ docker build --output type=local,dest=dist .
 ```
 
 The tarball in `dist/` includes `install.sh` and requires glibc 2.35+ and Wine 10+ on
-the target system. See [installation](../README.md#install) and [CLI setup](cli.md).
+the target system. See [installation](../README.md#install).
 
 To repackage it as a `.deb` and an `.rpm` in `dist/` (uses Docker for
 [nfpm](https://nfpm.goreleaser.com)):
@@ -56,7 +56,7 @@ requests. Run the same checks locally:
 
 ```sh
 cargo fmt --all --check
-cargo clippy --locked --workspace --all-targets -- -D warnings -W clippy::pedantic
+cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
@@ -89,8 +89,8 @@ To move to a new build:
    A missing effect DLL means NVIDIA dropped that effect, as 2.3.0 did with
    `nvVFXBackgroundBlur.dll`. The worker then needs its own version, like the blur in
    `workers/camera_stream.c`.
-3. Run setup, then test every microphone, speaker and camera effect on a GPU. A newer
+3. Install it from **Settings**, then test every microphone, speaker and camera effect on a GPU. A newer
    CUDA runtime can need a driver export table the nvcuda relay lacks, like the one
    `patches/nvcuda-export-table-d2688bf2.patch` adds. It only fails when an effect starts.
-4. Add a CHANGELOG entry. Users rerun setup after upgrading, which removes the previous
-   build's files.
+4. Add a CHANGELOG entry. After upgrading, users click **Download and install** in
+   **Settings**, which removes the previous build's files.

@@ -17,18 +17,25 @@ struct Release {
 }
 
 const DXVK: Release = Release {
-    url: "https://github.com/doitsujin/dxvk/releases/download/v3.1.1/dxvk-3.1.1.tar.gz",
-    size: 18_041_512,
-    sha256: "40565b4a724aadc4433fa4e010b4b23916d9b1f1baeee64e17186db94f54e608",
+    url: "https://github.com/doitsujin/dxvk/releases/download/v3.2.1/dxvk-3.2.1.tar.gz",
+    size: 18_671_440,
+    sha256: "18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c",
     dlls: &["dxgi.dll", "d3d11.dll"],
 };
 
 const DXVK_NVAPI: Release = Release {
-    url: "https://github.com/jp7677/dxvk-nvapi/releases/download/v0.9.2/dxvk-nvapi-v0.9.2.tar.gz",
-    size: 4_926_359,
-    sha256: "60c284223530d643c446c263f1e1a96c6de7b5ff21796219646da734d97a70d6",
+    url: "https://github.com/jp7677/dxvk-nvapi/releases/download/v0.9.3/dxvk-nvapi-v0.9.3.tar.gz",
+    size: 6_547_960,
+    sha256: "284033c38e463ba31d40466d650d0c411df6f64bbf8ed3d19c9ca0cadf31dfd3",
     dlls: &["nvapi64.dll"],
 };
+
+/// In the prefix, the releases its DLLs came from.
+const INSTALLED: &str = "dxvk-releases";
+
+fn releases() -> String {
+    format!("{}\n{}\n", DXVK.url, DXVK_NVAPI.url)
+}
 
 pub fn create(
     prefix: &Path,
@@ -75,6 +82,7 @@ pub fn create(
         )?;
         install_dlls(&archive, &system32, release.dlls)?;
     }
+    fs::write(prefix.join(INSTALLED), releases())?;
 
     // Let a new prefix's background processes settle before the first worker. In an
     // existing prefix this would also wait for the service's running workers.
@@ -95,20 +103,25 @@ pub fn problem(prefix: &Path) -> Option<String> {
         && ["nvcuda.dll", "dxgi.dll", "d3d11.dll", "nvapi64.dll"]
             .iter()
             .all(|dll| system32.join(dll).exists());
-    (!complete).then(|| {
-        format!(
-            "{} is incomplete; run `broadcast-linux setup`",
-            prefix.display()
-        )
-    })
+    (!complete).then(|| format!("{} is incomplete; {}", prefix.display(), crate::setup::HOW))
 }
 
-/// Leaves identical files alone: a running worker may have them mapped.
+/// Whether setup would replace the DXVK DLLs. Older ones still work.
+pub fn outdated(prefix: &Path) -> bool {
+    problem(prefix).is_none()
+        && !fs::read_to_string(prefix.join(INSTALLED))
+            .is_ok_and(|installed| installed == releases())
+}
+
+/// Replaces the file instead of writing into it: a running worker may have it mapped.
 fn write_if_changed(path: &Path, data: &[u8]) -> Result<()> {
     if fs::read(path).is_ok_and(|current| current == data) {
         return Ok(());
     }
-    fs::write(path, data).with_context(|| format!("writing {}", path.display()))
+    let temp = path.with_extension("new");
+    fs::write(&temp, data)
+        .and_then(|()| fs::rename(&temp, path))
+        .with_context(|| format!("writing {}", path.display()))
 }
 
 fn install_dlls(archive: &Path, system32: &Path, dlls: &[&str]) -> Result<()> {
@@ -135,4 +148,52 @@ fn install_dlls(archive: &Path, system32: &Path, dlls: &[&str]) -> Result<()> {
         bail!("{} is missing {}", archive.display(), remaining.join(", "));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_replaced_dll_stays_intact_for_whoever_has_it_open() {
+        let dir =
+            std::env::temp_dir().join(format!("broadcast-linux-prefix-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let dll = dir.join("dxgi.dll");
+        write_if_changed(&dll, b"old").unwrap();
+        let mut running = File::open(&dll).unwrap();
+
+        write_if_changed(&dll, b"newer").unwrap();
+        let mut seen = String::new();
+        running.read_to_string(&mut seen).unwrap();
+        assert_eq!(seen, "old");
+        assert_eq!(fs::read(&dll).unwrap(), b"newer");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "no temporary file");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn offers_an_update_only_for_a_complete_prefix_with_other_releases() {
+        let dir =
+            std::env::temp_dir().join(format!("broadcast-linux-outdated-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let system32 = dir.join("drive_c/windows/system32");
+        fs::create_dir_all(&system32).unwrap();
+        assert!(
+            !outdated(&dir),
+            "nothing installed: setup is needed instead"
+        );
+
+        fs::write(dir.join("system.reg"), "").unwrap();
+        for dll in ["nvcuda.dll", "dxgi.dll", "d3d11.dll", "nvapi64.dll"] {
+            fs::write(system32.join(dll), "").unwrap();
+        }
+        assert!(outdated(&dir), "installed before the marker existed");
+        fs::write(dir.join(INSTALLED), "https://example.com/dxvk-1.tar.gz\n").unwrap();
+        assert!(outdated(&dir));
+        fs::write(dir.join(INSTALLED), releases()).unwrap();
+        assert!(!outdated(&dir));
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

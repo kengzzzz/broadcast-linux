@@ -135,8 +135,7 @@ pub(crate) fn manager_display() -> Vec<(String, String)> {
         .output()
         .ok()
         .filter(|output| output.status.success())
-        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
-        .unwrap_or_default();
+        .map_or_default(|output| String::from_utf8_lossy(&output.stdout).into_owned());
     manager
         .lines()
         .filter_map(|line| line.split_once('='))

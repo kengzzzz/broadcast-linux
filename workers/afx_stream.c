@@ -75,6 +75,7 @@ static void run_chain(struct stage *stages, int count, run_fn run, const float *
  * flows. Smaller clears made the switching worse. */
 #define KEEPAWAKE_BYTES (128u << 20)
 #define CU_STREAM_NON_BLOCKING 1
+#define CU_CTX_SCHED_BLOCKING_SYNC 0x04
 
 typedef int (WINAPI *memset_async_fn)(unsigned long long, unsigned int, size_t, void *);
 
@@ -83,6 +84,23 @@ struct keepawake {
     unsigned long long buf;
     void *stream;
 };
+
+/* NVIDIA's runtime would make a context that keeps a core busy while the GPU works. This one
+ * sleeps, and "user_cuda_context" makes the effects use it. The keep-awake shares it. */
+static int blocking_context(void) {
+    typedef int (WINAPI *init_fn)(unsigned int);
+    typedef int (WINAPI *create_fn)(void **, unsigned int, int);
+    HMODULE cuda = LoadLibraryA("nvcuda.dll");
+    if (!cuda)
+        return 0;
+    init_fn init = (init_fn)GetProcAddress(cuda, "cuInit");
+    create_fn create = (create_fn)GetProcAddress(cuda, "cuCtxCreate_v2");
+    void *ctx = NULL;
+    if (init && create && !init(0) && !create(&ctx, CU_CTX_SCHED_BLOCKING_SYNC, 0))
+        return 1;
+    fprintf(stderr, "Could not make a CUDA context; waiting for the GPU will use more CPU\n");
+    return 0;
+}
 
 /* Logs the GPU of the current CUDA context, the one the effects use. */
 static void log_gpu(void) {
@@ -101,7 +119,7 @@ static void log_gpu(void) {
         fprintf(stderr, "Running on %s at PCI %s\n", name, bus);
 }
 
-/* Runs after the effects load, so the context NVIDIA's runtime made current is reused. */
+/* Without a current context, uses the GPU's primary one. */
 static int keepawake_start(struct keepawake *k) {
     typedef int (WINAPI *get_ctx_fn)(void **);
     typedef int (WINAPI *retain_fn)(void **, int);
@@ -156,6 +174,7 @@ int main(int argc, char **argv) {
     if (!offline)
         fcntl(fileno(stdout), F_SETPIPE_SZ, 8192);
 
+    int own_context = blocking_context();
     HMODULE afx = LoadLibraryA("NVAudioEffects.dll");
     if (!afx) {
         fprintf(stderr, "LoadLibrary(NVAudioEffects.dll) failed: %u\n", GetLastError());
@@ -188,6 +207,8 @@ int main(int argc, char **argv) {
             fprintf(stderr, "CreateEffect(%s) failed: %d\n", st->name, status);
             return 3;
         }
+        if (own_context && (status = set_u32(st->effect, "user_cuda_context", 1)))
+            fprintf(stderr, "%s: using our CUDA context failed: %d\n", st->name, status);
         set_string(st->effect, "model_path", model);
         set_u32(st->effect, "sample_rate", 48000);
         if ((status = set_float(st->effect, "intensity_ratio", intensity)))

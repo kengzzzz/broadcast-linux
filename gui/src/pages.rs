@@ -106,9 +106,7 @@ fn rail_item(
     status: Option<Color32>,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(RAIL_WIDTH, 66.0), Sense::click());
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, label)
-    });
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
     let painter = ui.painter();
     if response.hovered() && !selected {
         painter.rect_filled(rect, 0, ui.visuals().widgets.hovered.weak_bg_fill);
@@ -343,7 +341,7 @@ fn banners(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-pub fn warning(ui: &mut egui::Ui, color: egui::Color32, add: impl FnOnce(&mut egui::Ui)) {
+pub fn warning(ui: &mut egui::Ui, color: Color32, add: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::group(ui.style())
         .stroke(egui::Stroke::new(1.0, color))
         .inner_margin(10)
@@ -357,7 +355,7 @@ pub fn warning(ui: &mut egui::Ui, color: egui::Color32, add: impl FnOnce(&mut eg
 /// Widget ids count what was drawn before them, so the action bar appearing or vanishing
 /// as a drag makes the config dirty or clean would give the slider a new id and end the drag.
 pub fn fixed_id<R>(ui: &mut egui::Ui, key: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let builder = egui::UiBuilder::new().id(egui::Id::new(("block", key)));
+    let builder = egui::UiBuilder::new().scope_id(egui::Id::unique(("block", key)));
     ui.scope_builder(builder, add).inner
 }
 
@@ -424,7 +422,7 @@ pub fn commands_list(ui: &mut egui::Ui, commands: &[String]) {
 fn dialogs(app: &mut App, ctx: &egui::Context) {
     if let Some(text) = app.setup.as_ref().and_then(SetupTask::eula) {
         let mut answer = None;
-        egui::Modal::new(egui::Id::new("eula")).show(ctx, |ui| {
+        egui::Modal::new(egui::Id::unique("eula")).show(ctx, |ui| {
             ui.set_width(620.0);
             ui.heading("NVIDIA Broadcast licence");
             ui.label(
@@ -455,7 +453,7 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
 
     if app.changed_on_disk {
         let mut choice = None;
-        egui::Modal::new(egui::Id::new("changed-on-disk")).show(ctx, |ui| {
+        egui::Modal::new(egui::Id::unique("changed-on-disk")).show(ctx, |ui| {
             ui.set_width(440.0);
             ui.heading("The config file changed");
             ui.label(format!(

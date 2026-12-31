@@ -36,7 +36,7 @@ pub enum Event {
     UnloadTimeout(Kind, u64),
     WorkerReady(Kind, u64),
     WorkerExited(Kind, u64),
-    Restart(Kind),
+    Start(Kind, u64),
     Reload,
     StatusChanged,
     Quit,
@@ -44,8 +44,11 @@ pub enum Event {
 
 pub type EventSender = pw::channel::Sender<Event>;
 
-/// How often status goes out while only loads change.
-const LOAD_TICK: Duration = Duration::from_secs(1);
+/// How often status goes out while only loads change, and lost audio devices are looked for.
+const TICK: Duration = Duration::from_secs(1);
+
+/// Games open the mic for a few milliseconds at a time, which isn't worth loading a model.
+const LOAD_DELAY: Duration = Duration::from_millis(200);
 
 struct State {
     paths: Paths,
@@ -138,11 +141,16 @@ pub fn run() -> Result<()> {
     // stays locked while a slow client is written to, which would stall them.
     let ticker = mainloop.loop_().add_timer({
         let state = Rc::clone(&state);
-        move |_| state.borrow_mut().publish()
+        move |_| {
+            let mut state = state.borrow_mut();
+            let State { audio, paths, .. } = &mut *state;
+            for d in audio {
+                d.reconnect(paths);
+            }
+            state.publish();
+        }
     });
-    ticker
-        .update_timer(Some(LOAD_TICK), Some(LOAD_TICK))
-        .into_result()?;
+    ticker.update_timer(Some(TICK), Some(TICK)).into_result()?;
     mainloop.run();
     // Dropping the state joins the camera thread. The channel stays locked while the
     // callback runs, so joining there would deadlock with a camera status notification.
@@ -161,7 +169,7 @@ fn watch_links(
     registry
         .add_listener_local()
         .global({
-            let (events, apps) = (events.clone(), apps.clone());
+            let (events, apps) = (events.clone(), Rc::clone(&apps));
             move |global| {
                 let prop = |key| global.props?.get(key);
                 match global.type_ {
@@ -361,14 +369,19 @@ impl State {
                 }
             }
             Event::WorkerExited(kind, session) => {
-                if let Some(delay) =
-                    device(&mut self.audio, kind).and_then(|d| d.worker_exited(session))
+                if let Some(d) = device(&mut self.audio, kind)
+                    && let Some(delay) = d.worker_exited(session)
+                    && d.readers() > 0
                 {
-                    self.send_after(delay, Event::Restart(kind));
+                    let start = Event::Start(kind, d.uses());
+                    self.send_after(delay, start);
                 }
             }
-            Event::Restart(kind) => {
-                if let Some(d) = device(&mut self.audio, kind).filter(|d| d.readers() > 0) {
+            Event::Start(kind, uses) => {
+                if let Some(d) = device(&mut self.audio, kind)
+                    && d.readers() > 0
+                    && d.uses() == uses
+                {
                     d.start(&self.paths);
                 }
             }
@@ -401,7 +414,10 @@ impl State {
                 apps.join(", ")
             );
         }
-        if d.readers() > 0 {
+        if d.readers() > 0 && d.needs_load() {
+            let start = Event::Start(kind, d.uses());
+            self.send_after(LOAD_DELAY, start);
+        } else if d.readers() > 0 {
             d.start(&self.paths);
         } else if d.has_session() {
             self.send_after(timeout, Event::IdleTimeout(kind, token));
@@ -477,7 +493,7 @@ impl State {
             gpu: self.gpu.found().map(|chosen| status::Gpu {
                 uuid: chosen.gpu.uuid.clone(),
                 name: chosen.gpu.name.clone(),
-                fallback: chosen.fallback.clone(),
+                fallback: chosen.fallback,
             }),
             mic: audio(Kind::Mic, started.mic.enabled, &None),
             speaker: audio(Kind::Speaker, started.speaker.enabled, &self.speaker_error),
