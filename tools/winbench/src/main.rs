@@ -13,7 +13,7 @@ use std::{
     fmt::Write as _,
     fs,
     io::{BufWriter, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::ExitCode,
     ptr, thread,
     time::{Duration, Instant},
@@ -397,7 +397,7 @@ struct Player {
 }
 
 impl Player {
-    fn open(en: &IMMDeviceEnumerator, path: &PathBuf, pattern: &str) -> Result<(Self, String)> {
+    fn open(en: &IMMDeviceEnumerator, path: &Path, pattern: &str) -> Result<(Self, String)> {
         let wav = load_wav(path)?;
         let ep = find(en, eRender, pattern)?;
         let client = open_client(&ep.device, false)
@@ -432,7 +432,7 @@ impl Player {
     }
 }
 
-fn load_wav(path: &PathBuf) -> Result<Vec<f32>> {
+fn load_wav(path: &Path) -> Result<Vec<f32>> {
     let mut reader = hound::WavReader::open(path).with_context(|| format!("{}", path.display()))?;
     let spec = reader.spec();
     if spec.sample_rate != RATE {
@@ -643,7 +643,7 @@ fn analyze(a: &[f32], b: &[f32], summary: &mut String) -> Result<()> {
     Ok(())
 }
 
-fn write_packets(path: &PathBuf, streams: &[Capture]) -> Result<()> {
+fn write_packets(path: &Path, streams: &[Capture]) -> Result<()> {
     let mut file = BufWriter::new(fs::File::create(path)?);
     writeln!(file, "stream,pos,qpc_hns,frames,flags,read_hns")?;
     for s in streams {

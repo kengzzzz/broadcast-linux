@@ -153,11 +153,16 @@ fn keep_comments(table: &mut dyn TableLike, key: &str) {
     else {
         return;
     };
-    let keys: Vec<String> = table.iter().map(|(k, _)| k.to_owned()).collect();
-    let Some(next) = keys.iter().skip_while(|k| *k != key).nth(1) else {
+    let Some(next) = table
+        .iter()
+        .map(|(k, _)| k)
+        .skip_while(|k| *k != key)
+        .nth(1)
+        .map(str::to_owned)
+    else {
         return;
     };
-    if let Some(mut next) = table.key_mut(next) {
+    if let Some(mut next) = table.key_mut(&next) {
         let decor = next.leaf_decor_mut();
         let own = decor
             .prefix()

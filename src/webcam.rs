@@ -312,14 +312,16 @@ impl Sizes {
     }
 
     /// For a range, the common sizes in it.
-    fn list(&self) -> Vec<(u32, u32)> {
-        match self {
-            Self::Discrete(sizes) => sizes.iter().map(|s| (s.width, s.height)).collect(),
-            Self::Range(_) => COMMON_SIZES
-                .into_iter()
-                .filter(|&(w, h)| self.fits(w, h))
-                .collect(),
-        }
+    fn list(&self) -> impl Iterator<Item = (u32, u32)> {
+        let (listed, common) = match self {
+            Self::Discrete(sizes) => (sizes.as_slice(), None),
+            Self::Range(_) => (&[][..], Some(COMMON_SIZES)),
+        };
+        let common = common.into_iter().flatten();
+        listed
+            .iter()
+            .map(|s| (s.width, s.height))
+            .chain(common.filter(|&(w, h)| self.fits(w, h)))
     }
 
     /// Whether the driver lists `fps` or more at this size. 29.97 counts as 30.

@@ -463,12 +463,12 @@ impl State {
             return;
         };
         let started = &self.started;
-        let unavailable = |error: &Option<String>| status::Device {
+        let unavailable = |error: Option<&str>| status::Device {
             state: status::State::Unavailable,
-            error: error.clone(),
+            error: error.map(str::to_owned),
             ..status::Device::default()
         };
-        let audio = |kind, enabled: bool, error: &Option<String>| {
+        let audio = |kind, enabled: bool, error: Option<&str>| {
             if !enabled {
                 return status::Device::default();
             }
@@ -480,7 +480,7 @@ impl State {
         let camera = if started.camera.enabled {
             self.camera
                 .as_ref()
-                .map_or_else(|| unavailable(&self.camera_error), Camera::status)
+                .map_or_else(|| unavailable(self.camera_error.as_deref()), Camera::status)
         } else {
             status::Device::default()
         };
@@ -495,8 +495,12 @@ impl State {
                 name: chosen.gpu.name.clone(),
                 fallback: chosen.fallback,
             }),
-            mic: audio(Kind::Mic, started.mic.enabled, &None),
-            speaker: audio(Kind::Speaker, started.speaker.enabled, &self.speaker_error),
+            mic: audio(Kind::Mic, started.mic.enabled, None),
+            speaker: audio(
+                Kind::Speaker,
+                started.speaker.enabled,
+                self.speaker_error.as_deref(),
+            ),
             camera,
         });
     }

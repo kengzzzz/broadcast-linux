@@ -345,9 +345,13 @@ impl Recent {
     }
 
     fn median(&self) -> Option<Duration> {
-        let mut sorted: Vec<Duration> = self.0.iter().copied().collect();
-        sorted.sort_unstable();
-        sorted.get(sorted.len() / 2).copied()
+        let mut values = [Duration::ZERO; Self::LEN];
+        let values = &mut values[..self.0.len()];
+        for (slot, &value) in values.iter_mut().zip(&self.0) {
+            *slot = value;
+        }
+        let middle = values.len() / 2;
+        (!values.is_empty()).then(|| *values.select_nth_unstable(middle).1)
     }
 }
 
@@ -1350,6 +1354,7 @@ mod tests {
     fn a_single_stall_does_not_move_the_estimate() {
         let ms = Duration::from_millis;
         let mut recent = Recent::default();
+        assert_eq!(recent.median(), None);
         for run in [40, 41, 39, 400, 40] {
             recent.push(ms(run));
         }

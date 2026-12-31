@@ -1097,17 +1097,17 @@ impl VideoStream {
             "arib-std-b67",
         ];
         let default = if bt601 { "smpte170m" } else { "bt709" };
-        let known = |tag: &Option<String>, names: &[&'static str]| {
+        let known = |tag: Option<&str>, names: &[&'static str]| {
             names
                 .iter()
                 .copied()
-                .find(|&name| tag.as_deref() == Some(name))
+                .find(|&name| tag == Some(name))
                 .unwrap_or(default)
         };
         [
             default,
-            known(&self.colors.primaries, &PRIMARIES),
-            known(&self.colors.transfer, &TRANSFERS),
+            known(self.colors.primaries.as_deref(), &PRIMARIES),
+            known(self.colors.transfer.as_deref(), &TRANSFERS),
         ]
     }
 }
